@@ -1,58 +1,36 @@
-# WelfareCare · CRM Telemarketing
+# WelfareCare · CRM Clienti Diretti
 
-Gestione di liste, chiamate e appuntamenti per gli incaricati WelfareCare.
-Stack: Next.js 16 + Supabase + Vercel (come il Gestionale Territori).
+Anagrafica delle aziende con contratto **diretto con WelfareCare** (mandante).
+Serve a far sapere ad agenti e incaricati quali clienti sono gestiti dalla direzione.
+Stack: Next.js 16 + Supabase + Vercel.
 
-## Tappa 1 — cosa c'è
+## Chi vede cosa (regole nel database, non solo nelle schermate)
 
-- Accesso con email e password; ruoli **Amministratore, Direzione, Operatore, Incaricato**
-- Ognuno vede **solo le campagne assegnate** (regole nel database, non solo nelle schermate)
-- **Centro di controllo** (solo amministratore): utenti, ruoli, campagne visibili, funzioni sbloccabili, disattivazione, spazio database, registro attività
-- **Campagne** per comune ed edizione, con composizione della lista: edizione precedente, comune, comuni limitrofi, aggiunta libera, esclusioni automatiche
-- **Import** CSV/Excel: abbinamento colonne, controllo doppioni (P.IVA e telefono), prova pilota su 200 righe
-- **Coda chiamate**: richiami → aziende nuove → ritentativi; 12 esiti; appuntamento con controllo sovrapposizioni
-- **Scheda azienda**: anagrafica, referenti, storico per edizione, cronologia di ogni modifica
-- **Appuntamenti**: vista per l'incaricato (anche da telefono) con esito incontro e contratto
+| Ruolo | Cosa può fare |
+|---|---|
+| Amministratore | Tutto, compresi utenti e Centro di controllo (con doppia verifica) |
+| Direzione | Vede tutte le schede, non modifica (con doppia verifica) |
+| Ufficio | Aggiunge, modifica, importa, segna "non più cliente diretto" |
+| Agente / Incaricato | Solo consultazione: ragione sociale, comune, P.IVA, data. Niente telefoni, mail, referenti |
 
-Tappa 2: Google Calendar e mail di conferma. Tappa 3: Gemini e report della direzione.
+- **Ho preso visione**: agenti e incaricati confermano di aver letto l'elenco; nel Centro di controllo
+  compare "da aggiornare" quando l'elenco è cambiato dopo la loro ultima conferma.
+- **Non è più cliente diretto**: il cliente sparisce dalla vista agenti ma resta nello storico, con data e motivo.
+- Le password le genera e le gestisce solo l'amministratore.
 
----
+## File del database (`supabase/`)
 
-## Messa online (una volta sola)
+- `setup_completo.sql` — per un progetto Supabase **nuovo**
+- `11_passaggio_clienti_diretti.sql` — per il progetto **già in uso** dal CRM Telemarketing (una volta sola: cancella i dati del telemarketing, tiene gli utenti; gli operatori diventano "Ufficio")
+- `04_primo_admin.sql` — rende amministratore il primo utente (solo progetto nuovo)
 
-### 1. Supabase
-1. Nuovo progetto, regione **Central EU (Frankfurt)**.
-2. **SQL Editor** → incolla tutto `supabase/setup_completo.sql` → **Run**.
-3. **Authentication → Sign In / Providers → Email**: disattiva **Allow new users to sign up** (gli utenti li crea solo l'amministratore).
-4. **Authentication → Users → Add user → Create new user**: la tua email e una password, spunta **Auto Confirm User**.
-5. **SQL Editor** → esegui `supabase/04_primo_admin.sql` (con la tua email): diventi amministratore.
-6. **Authentication → Providers → Email**: lunghezza minima password **12**, requisiti **lettere minuscole, maiuscole e numeri**.
-7. Al primo accesso l'app chiede di attivare la **doppia verifica** (obbligatoria per amministratore e direzione).
+## Messa online su progetto nuovo
 
-### 2. Vercel
-1. **Add New → Project** → importa il repository GitHub.
-2. **Environment Variables** (valori da Supabase → Project Settings → API):
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `SUPABASE_SERVICE_ROLE_KEY` ← segreta, serve solo al Centro di controllo
-3. **Deploy**, poi **Settings → Domains** → es. `telemarketing.welfarecare.org`.
-4. Torna su Supabase → **Authentication → URL Configuration** → **Site URL** = il dominio scelto.
-
-### 3. Backup settimanale (gratuito)
-1. Supabase → **Connect** → copia la stringa **Session pooler** (con la password del database).
-2. GitHub → repository → **Settings → Secrets and variables → Actions → New repository secret**:
-   nome `SUPABASE_DB_URL`, valore la stringa copiata.
-3. GitHub → **Actions → Backup database → Run workflow** per provarlo subito.
-   I backup restano scaricabili 90 giorni dalla pagina del singolo run.
-
----
-
-## Primo test consigliato (pilota)
-1. Centro di controllo → crea un operatore e un incaricato (password temporanea da comunicare a voce).
-2. Campagne → nuova campagna (es. Castelfranco Veneto · 2027).
-3. Importa lista → **prova pilota 200 righe** dentro la campagna.
-4. Centro di controllo → assegna la campagna all'operatore; imposta la campagna **In corso**.
-5. Entra come operatore → Coda chiamate.
+1. Supabase (regione Frankfurt) → SQL Editor → `setup_completo.sql` → Run.
+2. Authentication → Email: disattiva **Allow new users to sign up**; password minima 12 caratteri con minuscole, maiuscole, numeri e simboli.
+3. Authentication → Users → Add user (la tua email, Auto Confirm) → SQL Editor → `04_primo_admin.sql`.
+4. Vercel → variabili `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (Sensitive) → Deploy.
+5. Backup: secret GitHub `SUPABASE_DB_URL` (stringa Session pooler) → Actions → Backup database.
 
 ## Sviluppo locale
 ```
@@ -60,14 +38,3 @@ cp .env.example .env.local   # e compila i valori
 npm install
 npm run dev
 ```
-
----
-
-## Tappa 2 · Google Calendar (account aziendali welfarecare.org)
-
-Il CRM scrive gli appuntamenti nel calendario dell'incaricato e ne legge le disponibilità,
-tramite un **account di servizio** con **delega a livello di dominio** (solo calendario).
-
-Variabili su Vercel: `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` (Sensitive).
-Permessi da autorizzare nella Console di amministrazione Google:
-`https://www.googleapis.com/auth/calendar.events.owned,https://www.googleapis.com/auth/calendar.freebusy`
