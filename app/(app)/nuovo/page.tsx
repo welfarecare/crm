@@ -19,8 +19,8 @@ export default async function NuovoPage({ searchParams }: PageProps<"/nuovo">) {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <Link href={da ? "/controllo" : "/clienti"} className="text-sm">← {da ? "Centro di controllo" : "Clienti eventi aziendali"}</Link>
-        <h1 className="text-2xl font-semibold mt-1">Aggiungi clienti eventi aziendali</h1>
+        <Link href={da ? "/controllo" : "/clienti"} className="text-sm">← {da ? "Centro di controllo" : "Clienti direzionali"}</Link>
+        <h1 className="text-2xl font-semibold mt-1">Aggiungi clienti direzionali</h1>
       </div>
       {da && <div className="avviso avviso-ok text-sm">Modulo compilato dalla segnalazione di {da.azienda ?? "un'azienda"}: controlla i dati e salva. La segnalazione verrà chiusa.</div>}
       <div className="grid gap-5 xl:grid-cols-2 items-start">

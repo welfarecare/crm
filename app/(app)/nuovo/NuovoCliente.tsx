@@ -7,8 +7,10 @@ import { createClient } from "@/lib/supabase/client";
 import { normPiva, oggiIso } from "@/lib/format";
 import type { Segnalazione } from "@/lib/types";
 
+const REGIONI = ["Abruzzo", "Basilicata", "Calabria", "Campania", "Emilia-Romagna", "Friuli Venezia Giulia", "Lazio", "Liguria", "Lombardia", "Marche", "Molise", "Piemonte", "Puglia", "Sardegna", "Sicilia", "Toscana", "Trentino-Alto Adige", "Umbria", "Valle d'Aosta", "Veneto"];
+
 const vuoto = () => ({
-  ragione_sociale: "", piva: "", diretto_dal: oggiIso(), indirizzo: "", comune: "", provincia: "", cap: "",
+  ragione_sociale: "", piva: "", diretto_dal: oggiIso(), indirizzo: "", comune: "", provincia: "", regione: "", cap: "",
   telefono: "", email: "", referente_nome: "", referente_ruolo: "", note: "",
 });
 
@@ -55,7 +57,7 @@ export default function NuovoCliente({ da = null }: { da?: Segnalazione | null }
       const { data: u } = await sb.auth.getUser();
       const { data, error } = await sb.from("clienti").insert({
         ragione_sociale: f.ragione_sociale.trim(), piva: t(f.piva), diretto_dal: f.diretto_dal || oggiIso(),
-        indirizzo: t(f.indirizzo), comune: t(f.comune), provincia: t(f.provincia)?.toUpperCase() ?? null, cap: t(f.cap),
+        indirizzo: t(f.indirizzo), comune: t(f.comune), provincia: t(f.provincia)?.toUpperCase() ?? null, regione: t(f.regione), cap: t(f.cap),
         telefono: t(f.telefono), email: t(f.email), note: t(f.note), created_by: u.user?.id ?? null,
       }).select("id").single();
       if (error) return setMsg({ ok: false, t: error.code === "23505" ? "Esiste già un cliente con questa P.IVA." : error.message });
@@ -63,7 +65,7 @@ export default function NuovoCliente({ da = null }: { da?: Segnalazione | null }
         await sb.from("referenti_clienti").insert({ cliente_id: data.id, nome: f.referente_nome.trim(), ruolo: t(f.referente_ruolo) });
       }
       await sb.rpc("registra_attivita", { p_azione: `ha aggiunto ${f.ragione_sociale.trim()}${da ? " (da segnalazione)" : ""}` });
-      if (da) await sb.rpc("aggiorna_segnalazione", { p_id: da.id, p_stato: "chiusa", p_risposta: "Inserita tra i clienti eventi aziendali", p_cliente: data.id });
+      if (da) await sb.rpc("aggiorna_segnalazione", { p_id: da.id, p_stato: "chiusa", p_risposta: "Inserita tra i clienti direzionali", p_cliente: data.id });
       setMsg({ ok: true, t: `${f.ragione_sociale.trim()} aggiunto.`, id: data.id });
       setF(vuoto());
       setDoppione(null);
@@ -89,6 +91,11 @@ export default function NuovoCliente({ da = null }: { da?: Segnalazione | null }
         <div><label className="label" htmlFor="n-com">Comune</label><input id="n-com" value={f.comune} onChange={set("comune")} /></div>
         <div><label className="label" htmlFor="n-prov">Provincia</label><input id="n-prov" maxLength={2} value={f.provincia} onChange={set("provincia")} placeholder="UD" /></div>
         <div><label className="label" htmlFor="n-cap">CAP</label><input id="n-cap" inputMode="numeric" maxLength={5} value={f.cap} onChange={set("cap")} /></div>
+      </div>
+      <div>
+        <label className="label" htmlFor="n-reg">Regione</label>
+        <input id="n-reg" list="regioni-it" value={f.regione} onChange={set("regione")} placeholder="es. Veneto" />
+        <datalist id="regioni-it">{REGIONI.map((r) => <option key={r} value={r} />)}</datalist>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div><label className="label" htmlFor="n-tel">Telefono</label><input id="n-tel" value={f.telefono} onChange={set("telefono")} /></div>

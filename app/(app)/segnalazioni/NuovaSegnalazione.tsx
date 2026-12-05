@@ -57,7 +57,7 @@ export default function NuovaSegnalazione() {
             <div><label className="label" htmlFor="s-az">Azienda</label><input id="s-az" required value={f.azienda} onChange={set("azienda")} onBlur={controlla} /></div>
             <div><label className="label" htmlFor="s-com">Comune</label><input id="s-com" value={f.comune} onChange={set("comune")} /></div>
           </div>
-          {gia && <div className="avviso avviso-warn text-sm">Risulta già cliente eventi aziendali: <strong>{gia}</strong>. Se è la stessa azienda è seguita dalla direzione; puoi comunque segnalare una novità come &quot;Informazione su un&apos;azienda&quot;.</div>}
+          {gia && <div className="avviso avviso-warn text-sm">Risulta già cliente direzionale: <strong>{gia}</strong>. Se è la stessa azienda è seguita dalla direzione; puoi comunque segnalare una novità come &quot;Informazione su un&apos;azienda&quot;.</div>}
         </>
       )}
 

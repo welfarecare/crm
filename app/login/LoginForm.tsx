@@ -38,7 +38,7 @@ export default function LoginForm({ disattivato }: { disattivato: boolean }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-welfarecare.svg" alt="WelfareCare" width={180} height={26} />
         <div>
-          <h1 className="text-xl font-semibold">CRM Clienti eventi aziendali</h1>
+          <h1 className="text-xl font-semibold">CRM Clienti direzionali</h1>
           <p className="text-sm text-text-secondary">Accedi con le credenziali ricevute.</p>
         </div>
         <div>

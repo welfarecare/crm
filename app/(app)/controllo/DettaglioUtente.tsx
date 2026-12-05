@@ -61,7 +61,7 @@ export default function DettaglioUtente({ utente, sonoIo }: { utente: Profilo; s
           </select>
         </div>
       </div>
-      <p className="text-sm text-text-secondary -mt-2">{RUOLO_LABEL[ruolo]}: {RUOLO_COSA_FA[ruolo].toLowerCase()}.{ruolo === "agente" || ruolo === "incaricato" ? " Vede solo nome, comune, P.IVA e data dei clienti eventi aziendali; legge la Formazione e manda segnalazioni." : ""}</p>
+      <p className="text-sm text-text-secondary -mt-2">{RUOLO_LABEL[ruolo]}: {RUOLO_COSA_FA[ruolo].toLowerCase()}.{ruolo === "agente" || ruolo === "incaricato" ? " Vede solo nome, comune, P.IVA e data dei clienti direzionali; legge la Formazione e manda segnalazioni." : ""}</p>
 
       {msg && <div className={`avviso ${msg.ok ? "avviso-ok" : "avviso-err"}`}>{msg.t}</div>}
       <div className="flex flex-wrap gap-2">

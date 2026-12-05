@@ -7,14 +7,15 @@ import { createClient } from "@/lib/supabase/client";
 import { CAMPI_IMPORT, analizza, leggiFile, pulisciRiga, type Analisi } from "@/lib/leggiFile";
 import { messaggioErrore, numero } from "@/lib/format";
 
-type Riepilogo = { nuovi: number; aggiornati: number; non_attivi: number; scartati: number };
-const VUOTO: Riepilogo = { nuovi: 0, aggiornati: 0, non_attivi: 0, scartati: 0 };
+type Riepilogo = { nuovi: number; aggiornati: number; non_attivi: number; scartati: number; incaricati_non_trovati: string[] };
+const VUOTO: Riepilogo = { nuovi: 0, aggiornati: 0, non_attivi: 0, scartati: 0, incaricati_non_trovati: [] };
 const LOTTO = 500;
 const PILOTA = 20;
 const SOGLIA_PILOTA = 50; // sopra questa soglia si propone prima una prova
 
 const somma = (a: Riepilogo, b: Riepilogo): Riepilogo => ({
   nuovi: a.nuovi + b.nuovi, aggiornati: a.aggiornati + b.aggiornati, non_attivi: a.non_attivi + b.non_attivi, scartati: a.scartati + b.scartati,
+  incaricati_non_trovati: [...new Set([...a.incaricati_non_trovati, ...(b.incaricati_non_trovati ?? [])])],
 });
 const chiaveMappa = (t: string[]) => `wc-clienti-mappatura:${t.join("|")}`;
 const etichetta = (k: string) => CAMPI_IMPORT.find((c) => c.k === k)?.label ?? k;
@@ -140,13 +141,13 @@ export default function ImportClienti() {
           </div>
           <div className="overflow-x-auto border border-border rounded-lg">
             <table className="tabella">
-              <thead><tr><th>Azienda</th><th>Comune</th><th>P.IVA</th><th>Referente</th><th>Dal</th></tr></thead>
+              <thead><tr><th>Azienda</th><th>Comune / Regione</th><th>Cliente di</th><th>Referente</th><th>Dal</th></tr></thead>
               <tbody>
                 {esempio.map((r, i) => (
                   <tr key={i}>
                     <td className="font-medium">{r.ragione_sociale}</td>
-                    <td>{r.comune ?? "—"}</td>
-                    <td>{r.piva ?? "—"}</td>
+                    <td>{[r.comune, r.regione].filter(Boolean).join(" · ") || "—"}</td>
+                    <td>{r.cliente_di ?? <span className="text-text-secondary">direzionale</span>}</td>
                     <td>{r.referente_nome ?? "—"}{r.referente_ruolo ? <span className="text-text-secondary"> · {r.referente_ruolo}</span> : null}</td>
                     <td className="whitespace-nowrap">{r.diretto_dal ?? <span className="text-text-secondary">oggi</span>}</td>
                   </tr>
@@ -226,6 +227,12 @@ function Riassunto({ r, finale }: { r: Riepilogo; finale: boolean }) {
         {r.non_attivi > 0 && <li>Ex clienti, lasciati come sono: <strong>{numero(r.non_attivi)}</strong></li>}
         {r.scartati > 0 && <li>Righe senza nome scartate: <strong>{numero(r.scartati)}</strong></li>}
       </ul>
+      {r.incaricati_non_trovati.length > 0 && (
+        <div className="avviso avviso-warn mt-2 text-sm">
+          Questi nomi della colonna &quot;Cliente di&quot; non corrispondono a nessun agente o incaricato del CRM: <strong>{r.incaricati_non_trovati.join(", ")}</strong>.
+          {finale ? " Per quei clienti indicalo dalla scheda." : " Crea prima gli utenti nel Centro di controllo (o correggi il nome nel file), poi importa: altrimenti quei clienti entrano come direzionali."}
+        </div>
+      )}
       {!finale && <p className="text-xs mt-2 opacity-80">Data &quot;cliente dal&quot;: dal file, o oggi se manca.</p>}
     </div>
   );

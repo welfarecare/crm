@@ -26,6 +26,7 @@ const CAMPI: { k: keyof Cliente; label: string; tipo?: string; largo?: boolean }
   { k: "indirizzo", label: "Indirizzo", largo: true },
   { k: "comune", label: "Comune" },
   { k: "provincia", label: "Provincia" },
+  { k: "regione", label: "Regione" },
   { k: "cap", label: "CAP" },
   { k: "telefono", label: "Telefono" },
   { k: "email", label: "Mail", tipo: "email" },
@@ -74,7 +75,7 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
   }
 
   function riattiva() {
-    if (!confirm(`Rendere di nuovo ${c.ragione_sociale} cliente eventi aziendali? Tornerà visibile agli agenti.`)) return;
+    if (!confirm(`Rendere di nuovo ${c.ragione_sociale} cliente direzionale? Tornerà visibile agli agenti.`)) return;
     start(async () => {
       const { error } = await sb.rpc("riattiva_cliente", { p_cliente: c.id });
       if (error) return setMsg({ ok: false, t: error.message });
@@ -82,14 +83,14 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
     });
   }
 
-  const indirizzo = [c.indirizzo, [c.cap, c.comune].filter(Boolean).join(" ") + (c.provincia ? ` (${c.provincia})` : "")].filter((x) => x && x.trim()).join(", ");
+  const indirizzo = [c.indirizzo, [c.cap, c.comune].filter(Boolean).join(" ") + (c.provincia ? ` (${c.provincia})` : ""), c.regione].filter((x) => x && x.trim()).join(", ");
 
   return (
     <section className="card p-5 flex flex-col gap-1">
       <div className="flex justify-between items-start gap-2">
         <div>
           {c.attivo
-            ? <span className="tag tag-blue">Cliente eventi aziendali dal {giorno(c.diretto_dal)}</span>
+            ? <span className="tag tag-blue">Cliente direzionale dal {giorno(c.diretto_dal)}</span>
             : <span className="tag tag-warn">Non più cliente dal {giorno(c.cessato_il)}</span>}
           <h2 className="text-xl font-semibold mt-2 mb-3">{c.ragione_sociale}</h2>
         </div>
@@ -217,7 +218,7 @@ function SeguitoDa({ clienteId, nomeCliente, seguiti, persone, gestisce }: { cli
         if (error) return setErr(error.message);
       }
       const nomi = persone.filter((p) => scelti.has(p.id)).map(nome);
-      await sb.rpc("registra_attivita", { p_azione: `ha indicato chi segue ${nomeCliente}: ${nomi.join(", ") || "Direzione"}` });
+      await sb.rpc("registra_attivita", { p_azione: `ha indicato di chi è cliente ${nomeCliente}: ${nomi.join(", ") || "direzionale"}` });
       setAperto(false);
       router.refresh();
     });
@@ -225,14 +226,14 @@ function SeguitoDa({ clienteId, nomeCliente, seguiti, persone, gestisce }: { cli
 
   return (
     <div className="mb-3">
-      <div className="k">Seguito da</div>
+      <div className="k">Cliente di</div>
       <div className="text-sm mt-0.5 flex flex-wrap gap-x-2 items-center">
         <span>{attuali.length ? attuali.map((p) => `${nome(p)} (${RUOLO_LABEL[p.ruolo].toLowerCase()})`).join(" · ") : "Direzione"}</span>
         {gestisce && !aperto && <button className="text-xs text-accent-text underline" onClick={() => { setScelti(new Set(seguiti)); setErr(null); setAperto(true); }}>modifica</button>}
       </div>
       {aperto && (
         <div className="mt-2 p-3 bg-surface-muted rounded-lg flex flex-col gap-2">
-          <p className="text-xs text-text-secondary">Spunta chi ha gestito questo cliente. Nessuno = Direzione. Gli agenti non vedono questa informazione.</p>
+          <p className="text-xs text-text-secondary">Spunta l&apos;incaricato o l&apos;agente di cui è cliente. Nessuno = gestione direzionale. Gli agenti vedono &quot;Cliente di [nome]&quot;.</p>
           <div className="flex flex-col gap-1.5 max-h-56 overflow-auto">
             {persone.map((p) => (
               <label key={p.id} className="flex gap-2 items-center text-sm">

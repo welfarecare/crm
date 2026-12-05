@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       : Promise.resolve(0),
   ]);
 
-  const voci: { href: string; label: string; badge?: number }[] = [{ href: "/clienti", label: "Clienti eventi aziendali" }];
+  const voci: { href: string; label: string; badge?: number }[] = [{ href: "/clienti", label: "Clienti direzionali" }];
   if (RUOLI_GESTIONE.includes(p.ruolo)) voci.push({ href: "/nuovo", label: "Nuovo cliente / Import" });
   voci.push({ href: "/formazione", label: "Formazione", badge: daLeggere });
   if (campo) voci.push({ href: "/segnalazioni", label: "Segnalazioni" });

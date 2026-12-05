@@ -71,9 +71,11 @@ export const CAMPI_IMPORT: { k: string; label: string; sinonimi: string[] }[] = 
   { k: "indirizzo", label: "Indirizzo", sinonimi: ["indirizzo completo", "indirizzo", "sede legale", "sede operativa", "address"] },
   { k: "comune", label: "Comune", sinonimi: ["comune", "citta", "localita", "city"] },
   { k: "provincia", label: "Provincia", sinonimi: ["provincia", "prov"] },
+  { k: "regione", label: "Regione", sinonimi: ["regione", "region", "zona"] },
   { k: "cap", label: "CAP", sinonimi: ["cap", "zip"] },
   { k: "diretto_dal", label: "Cliente dal", sinonimi: ["cliente dal", "cliente diretto dal", "diretto dal", "data contratto", "data firma", "data sottoscrizione", "decorrenza", "inizio contratto", "dal"] },
   { k: "referente", label: "Referente (nome e ruolo)", sinonimi: ["titolare amministratore", "titolare amministatore", "titolare", "amministratore", "referente", "contatto", "persona di riferimento", "responsabile", "chi ho sentito", "interlocutore", "nominativo", "persona"] },
+  { k: "cliente_di", label: "Cliente di (incaricato)", sinonimi: ["cliente di", "cliente dell incaricato", "seguito da", "gestito da", "incaricato", "agente di riferimento"] },
   { k: "note", label: "Note", sinonimi: ["note", "nota", "commenti", "commento", "osservazioni", "esito", "appunti", "quando richiamare", "richiamare", "promemoria", "info"] },
 ];
 

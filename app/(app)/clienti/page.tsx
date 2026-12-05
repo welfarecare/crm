@@ -12,35 +12,35 @@ const pulito = (v: unknown) => String(v ?? "").replace(/[,()%*\\]/g, " ").replac
 export default async function ClientiPage({ searchParams }: PageProps<"/clienti">) {
   const p = await richiediProfilo();
   const sp = await searchParams;
-  if (!RUOLI_DETTAGLI.includes(p.ruolo)) return <VistaConsultazione q={pulito(sp.q)} comune={pulito(sp.comune)} />;
+  if (!RUOLI_DETTAGLI.includes(p.ruolo)) return <VistaConsultazione q={pulito(sp.q)} regione={pulito(sp.regione)} />;
   return <VistaUfficio sp={sp} gestisce={RUOLI_GESTIONE.includes(p.ruolo)} />;
 }
 
 // ---------------------------------------------------------------------------
 // Agenti e incaricati: solo nome, comune, P.IVA e data
 // ---------------------------------------------------------------------------
-type Riga = { id: string; ragione_sociale: string; comune: string | null; provincia: string | null; piva: string | null; diretto_dal: string; nuovo: boolean };
+type Riga = { id: string; ragione_sociale: string; comune: string | null; provincia: string | null; regione: string | null; piva: string | null; diretto_dal: string; nuovo: boolean; cliente_di: string | null };
 type Stato = { aggiornato_at: string; presa_visione_at: string | null; da_confermare: boolean; nuovi: number; totale: number };
 
-async function VistaConsultazione({ q, comune }: { q: string; comune: string }) {
+async function VistaConsultazione({ q, regione }: { q: string; regione: string }) {
   const supabase = await createClient();
-  const [{ data: righe, error }, { data: comuni }, { data: stato }] = await Promise.all([
-    supabase.rpc("elenco_clienti_diretti", { p_testo: q || null, p_comune: comune || null }),
-    supabase.rpc("comuni_clienti_diretti"),
+  const [{ data: righe, error }, { data: regioni }, { data: stato }] = await Promise.all([
+    supabase.rpc("elenco_clienti_diretti", { p_testo: q || null, p_comune: null, p_regione: regione || null }),
+    supabase.rpc("regioni_clienti_diretti"),
     supabase.rpc("stato_elenco"),
   ]);
   const lista = (righe ?? []) as Riga[];
   const s = stato as Stato | null;
-  const filtrato = !!(q || comune);
+  const filtrato = !!(q || regione);
 
   return (
     <div className="flex flex-col gap-5 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-semibold">Clienti eventi aziendali</h1>
+        <h1 className="text-2xl font-semibold">Clienti direzionali</h1>
         <p className="text-sm text-text-secondary">
-          Aziende che fanno <strong>eventi aziendali</strong> con WelfareCare: le segue la direzione. Non contattarle; se una di queste ti contatta, rimandala alla direzione.
+          Aziende già seguite: quelle con <strong>gestione direzionale</strong> le segue la direzione WelfareCare, le altre sono clienti di un incaricato. Non contattarle; se una di queste ti contatta, rimandala alla direzione o all&apos;incaricato indicato.
         </p>
-        <p className="text-xs text-text-secondary mt-1">I clienti degli eventi pubblici non sono in questo elenco. Hai notizie su un&apos;azienda? <Link href="/segnalazioni">Mandaci una segnalazione</Link>.</p>
+        <p className="text-xs text-text-secondary mt-1">Hai notizie su un&apos;azienda? <Link href="/segnalazioni">Mandaci una segnalazione</Link>.</p>
       </div>
 
       {s && (s.da_confermare ? (
@@ -57,12 +57,12 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
       ))}
 
       <form className="card p-4 grid gap-3 sm:grid-cols-[2fr_1fr_auto] items-end">
-        <div><label className="label" htmlFor="q">Cerca azienda</label><input id="q" name="q" defaultValue={q} placeholder="Nome, P.IVA o comune" /></div>
+        <div><label className="label" htmlFor="q">Cerca azienda</label><input id="q" name="q" defaultValue={q} placeholder="Nome, P.IVA, comune o regione" /></div>
         <div>
-          <label className="label" htmlFor="comune">Comune</label>
-          <select id="comune" name="comune" defaultValue={comune}>
-            <option value="">Tutti</option>
-            {((comuni ?? []) as { comune: string }[]).map((c) => <option key={c.comune} value={c.comune}>{c.comune}</option>)}
+          <label className="label" htmlFor="regione">Regione</label>
+          <select id="regione" name="regione" defaultValue={regione}>
+            <option value="">Tutte</option>
+            {((regioni ?? []) as { regione: string }[]).map((r) => <option key={r.regione} value={r.regione}>{r.regione}</option>)}
           </select>
         </div>
         <div className="flex gap-2">
@@ -73,30 +73,30 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
 
       {error && <div className="avviso avviso-err">{error.message}</div>}
       <div className="text-sm text-text-secondary">
-        {filtrato ? `${numero(lista.length)} risultati su ${numero(s?.totale)} clienti` : `${numero(lista.length)} clienti eventi aziendali`}
+        {filtrato ? `${numero(lista.length)} risultati su ${numero(s?.totale)} clienti` : `${numero(lista.length)} clienti direzionali`}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {lista.map((c) => (
           <article key={c.id} className="card p-4 flex flex-col gap-1">
             <div className="flex justify-between gap-2 items-start">
-              <span className="text-[11px] font-semibold tracking-wide text-accent-text">CLIENTE EVENTI AZIENDALI WELFARECARE</span>
+              <span className="text-[11px] font-semibold tracking-wide text-accent-text">{c.cliente_di ? "CLIENTE GIÀ SEGUITO" : "CLIENTE DIREZIONALE WELFARECARE"}</span>
               {c.nuovo && <span className="tag tag-warn">nuovo</span>}
             </div>
             <div className="font-semibold text-lg leading-snug">{c.ragione_sociale}</div>
             <div className="text-sm text-text-secondary">
-              {[c.comune && `${c.comune}${c.provincia ? ` (${c.provincia})` : ""}`, c.piva && `P.IVA ${c.piva}`].filter(Boolean).join(" · ") || "—"}
+              {[c.comune && `${c.comune}${c.provincia ? ` (${c.provincia})` : ""}`, c.regione, c.piva && `P.IVA ${c.piva}`].filter(Boolean).join(" · ") || "—"}
             </div>
-            <div className="text-sm">Gestita dalla direzione dal {giorno(c.diretto_dal)}</div>
+            <div className="text-sm">{c.cliente_di ? <>Cliente di <strong className="font-semibold">{c.cliente_di}</strong></> : <>Gestita dalla direzione dal {giorno(c.diretto_dal)}</>}</div>
           </article>
         ))}
       </div>
       {lista.length === 0 && (
         <div className="card p-5 text-sm">
-          {filtrato ? <><strong>Nessun cliente trovato.</strong> Se un&apos;azienda non compare nella ricerca, non è un cliente eventi aziendali.</> : "L'elenco è ancora vuoto."}
+          {filtrato ? <><strong>Nessun cliente trovato.</strong> Se un&apos;azienda non compare nella ricerca, non è un cliente direzionale.</> : "L'elenco è ancora vuoto."}
         </div>
       )}
-      {lista.length > 0 && <p className="text-xs text-text-secondary">Se un&apos;azienda non compare nella ricerca, non è un cliente eventi aziendali.</p>}
+      {lista.length > 0 && <p className="text-xs text-text-secondary">Se un&apos;azienda non compare nella ricerca, non è un cliente direzionale.</p>}
     </div>
   );
 }
@@ -104,7 +104,7 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
 // ---------------------------------------------------------------------------
 // Ufficio, direzione, amministratore: elenco + scheda completa
 // ---------------------------------------------------------------------------
-type RigaUfficio = Pick<Cliente, "id" | "ragione_sociale" | "comune" | "provincia" | "diretto_dal" | "attivo" | "cessato_il"> & {
+type RigaUfficio = Pick<Cliente, "id" | "ragione_sociale" | "comune" | "provincia" | "regione" | "diretto_dal" | "attivo" | "cessato_il"> & {
   clienti_seguiti: { utente: { nome: string } | null }[];
 };
 
@@ -117,14 +117,14 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
 
   let query = supabase
     .from("clienti")
-    .select("id, ragione_sociale, comune, provincia, diretto_dal, attivo, cessato_il, clienti_seguiti(utente:profili(nome))", { count: "exact" })
+    .select("id, ragione_sociale, comune, provincia, regione, diretto_dal, attivo, cessato_il, clienti_seguiti(utente:profili(nome))", { count: "exact" })
     .order("ragione_sociale")
     .range((pagina - 1) * PER_PAGINA, pagina * PER_PAGINA - 1);
   if (stato === "attivi") query = query.eq("attivo", true);
   if (stato === "cessati") query = query.eq("attivo", false);
   if (q) {
     const cifre = q.replace(/\D/g, "");
-    const filtri = [`ragione_sociale.ilike.%${q}%`, `comune.ilike.%${q}%`];
+    const filtri = [`ragione_sociale.ilike.%${q}%`, `comune.ilike.%${q}%`, `regione.ilike.%${q}%`];
     if (cifre.length >= 4) filtri.push(`piva_norm.ilike.%${cifre}%`, `telefono.ilike.%${cifre}%`);
     query = query.or(filtri.join(","));
   }
@@ -147,7 +147,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-2xl font-semibold">
-          Clienti eventi aziendali <span className="text-base font-normal text-text-secondary">· {numero(attivi)} attivi</span>
+          Clienti direzionali <span className="text-base font-normal text-text-secondary">· {numero(attivi)} attivi</span>
         </h1>
         {gestisce && <Link href="/nuovo" className="btn btn-primary">+ Nuovo cliente / Import</Link>}
       </div>
@@ -156,7 +156,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
         <section className={`card overflow-x-auto self-start xl:col-span-3 ${scheda ? "order-2 xl:order-1" : ""}`}>
           <form className="p-3.5 flex flex-wrap gap-2.5 border-b border-surface-muted">
             <label htmlFor="q" className="sr-only">Cerca</label>
-            <input id="q" name="q" defaultValue={q} placeholder="Nome, P.IVA, comune" className="!w-auto flex-[2_1_220px]" />
+            <input id="q" name="q" defaultValue={q} placeholder="Nome, P.IVA, comune, regione" className="!w-auto flex-[2_1_220px]" />
             <label htmlFor="stato" className="sr-only">Stato</label>
             <select id="stato" name="stato" defaultValue={stato} className="!w-auto flex-[1_1_140px]">
               <option value="attivi">Attivi</option>
@@ -167,7 +167,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
           </form>
           {error && <div className="avviso avviso-err m-3">{error.message}</div>}
           <table className="tabella">
-            <thead><tr><th>Azienda</th><th>Comune</th><th>Seguito da</th><th>Dal</th></tr></thead>
+            <thead><tr><th>Azienda</th><th>Dove</th><th>Cliente di</th><th>Dal</th></tr></thead>
             <tbody>
               {righe.map((c) => {
                 const seguito = c.clienti_seguiti.map((x) => x.utente?.nome).filter(Boolean).join(", ");
@@ -177,7 +177,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
                       <Link href={link({ c: c.id })} className={sel === c.id ? "font-semibold" : ""} scroll={false}>{c.ragione_sociale}</Link>
                       {!c.attivo && <span className="tag ml-2">non più cliente</span>}
                     </td>
-                    <td>{c.comune ?? "—"}{c.provincia ? ` (${c.provincia})` : ""}</td>
+                    <td>{c.comune ? `${c.comune}${c.provincia ? ` (${c.provincia})` : ""}` : ""}{c.regione ? <div className={c.comune ? "text-xs text-text-secondary" : ""}>{c.regione}</div> : !c.comune && "—"}</td>
                     <td>{seguito || <span className="text-text-secondary">Direzione</span>}</td>
                     <td className="whitespace-nowrap">{giorno(c.diretto_dal)}</td>
                   </tr>

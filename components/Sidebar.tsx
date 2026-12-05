@@ -24,7 +24,7 @@ export default function Sidebar({ voci, nome, ruolo }: { voci: Voce[]; nome: str
       <Link href="/" className="hidden md:flex flex-col gap-1.5 px-3 pb-5 pt-1">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-welfarecare.svg" alt="WelfareCare" width={150} height={22} />
-        <span className="text-xs text-text-secondary tracking-wide">Clienti eventi aziendali</span>
+        <span className="text-xs text-text-secondary tracking-wide">Clienti direzionali</span>
       </Link>
       {voci.map((v) => {
         const attiva = path === v.href || path.startsWith(v.href + "/");

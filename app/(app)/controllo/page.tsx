@@ -60,7 +60,7 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
           <div className="text-xl font-semibold">{s ? `${(s.db_bytes / 1024 / 1024).toFixed(0)} MB` : "—"}</div>
           <div className="h-2 rounded-full bg-surface-muted mt-2 overflow-hidden"><div className={`h-full ${percento >= 70 ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, percento)}%` }} /></div>
         </div>
-        <div className="card p-4"><div className="k">Clienti eventi aziendali</div><div className="text-xl font-semibold">{numero(s?.clienti)}</div></div>
+        <div className="card p-4"><div className="k">Clienti direzionali</div><div className="text-xl font-semibold">{numero(s?.clienti)}</div></div>
         <div className="card p-4"><div className="k">Non più clienti</div><div className="text-xl font-semibold">{numero(s?.non_attivi)}</div></div>
         <div className="card p-4"><div className="k">Elenco aggiornato il</div><div className="text-xl font-semibold">{data(s?.aggiornato_at)}</div></div>
       </section>

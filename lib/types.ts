@@ -37,6 +37,7 @@ export type Cliente = {
   indirizzo: string | null;
   comune: string | null;
   provincia: string | null;
+  regione: string | null;
   cap: string | null;
   telefono: string | null;
   email: string | null;
@@ -57,6 +58,7 @@ export const CAMPO_LABEL: Record<string, string> = {
   indirizzo: "indirizzo",
   comune: "comune",
   provincia: "provincia",
+  regione: "regione",
   cap: "CAP",
   telefono: "telefono",
   email: "mail",

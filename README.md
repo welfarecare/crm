@@ -1,6 +1,6 @@
-# WelfareCare · CRM Clienti Eventi Aziendali
+# WelfareCare · CRM Clienti Direzionali
 
-Anagrafica delle aziende che fanno **eventi aziendali** con WelfareCare (i clienti degli eventi pubblici non sono qui).
+Anagrafica delle aziende con **gestione direzionale** WelfareCare (ex Allegato B), divise per regione.
 Serve a far sapere ad agenti e incaricati quali clienti sono gestiti dalla direzione, a formarli e a raccogliere le loro segnalazioni.
 Stack: Next.js 16 + Supabase + Vercel.
 
@@ -26,6 +26,7 @@ Stack: Next.js 16 + Supabase + Vercel.
 - `setup_completo.sql` — per un progetto Supabase **nuovo**
 - `11_passaggio_clienti_diretti.sql` — per il progetto **già in uso** dal CRM Telemarketing (una volta sola: cancella i dati del telemarketing, tiene gli utenti; gli operatori diventano "Ufficio")
 - `12_formazione_segnalazioni.sql` — aggiunge Formazione, Segnalazioni e "Seguito da" al progetto già in uso (dopo l'11; non cancella dati)
+- `13_direzionali_regione.sql` — nomi "Clienti direzionali" e campo Regione (dopo il 12; non cancella dati)
 - `04_primo_admin.sql` — rende amministratore il primo utente (solo progetto nuovo)
 
 ## Messa online su progetto nuovo
