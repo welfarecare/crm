@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
-type Voce = { href: string; label: string };
+type Voce = { href: string; label: string; badge?: number };
 
 export default function Sidebar({ voci, nome, ruolo }: { voci: Voce[]; nome: string; ruolo: string }) {
   const path = usePathname();
@@ -24,7 +24,7 @@ export default function Sidebar({ voci, nome, ruolo }: { voci: Voce[]; nome: str
       <Link href="/" className="hidden md:flex flex-col gap-1.5 px-3 pb-5 pt-1">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/logo-welfarecare.svg" alt="WelfareCare" width={150} height={22} />
-        <span className="text-xs text-text-secondary tracking-wide">Clienti diretti</span>
+        <span className="text-xs text-text-secondary tracking-wide">Clienti eventi aziendali</span>
       </Link>
       {voci.map((v) => {
         const attiva = path === v.href || path.startsWith(v.href + "/");
@@ -37,6 +37,7 @@ export default function Sidebar({ voci, nome, ruolo }: { voci: Voce[]; nome: str
             } ${v.href === "/controllo" ? "md:mt-3" : ""}`}
           >
             {v.label}
+            {!!v.badge && <span className="tag tag-warn ml-1.5 !text-[11px] !px-1.5">{v.badge}</span>}
           </Link>
         );
       })}

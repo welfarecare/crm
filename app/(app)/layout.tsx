@@ -1,15 +1,36 @@
 import Sidebar from "@/components/Sidebar";
 import { redirect } from "next/navigation";
 import { richiediProfilo, serveVerifica } from "@/lib/auth";
-import { RUOLI_GESTIONE, RUOLO_LABEL } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import { RUOLI_CAMPO, RUOLI_GESTIONE, RUOLO_LABEL } from "@/lib/types";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const p = await richiediProfilo();
   if (await serveVerifica(p)) redirect("/sicurezza");
+  const supabase = await createClient();
+  const campo = RUOLI_CAMPO.includes(p.ruolo);
 
-  const voci: { href: string; label: string }[] = [{ href: "/clienti", label: "Clienti diretti" }];
+  // numeretti nel menu: contenuti non letti (campo), segnalazioni nuove (amministratore)
+  const [daLeggere, nuove] = await Promise.all([
+    campo
+      ? Promise.all([
+          supabase.from("contenuti").select("id"),
+          supabase.from("letture").select("contenuto_id").eq("utente_id", p.id),
+        ]).then(([c, l]) => {
+          const letti = new Set((l.data ?? []).map((x) => x.contenuto_id as string));
+          return (c.data ?? []).filter((x) => !letti.has(x.id as string)).length;
+        })
+      : Promise.resolve(0),
+    p.ruolo === "admin"
+      ? supabase.from("segnalazioni").select("id", { count: "exact", head: true }).eq("stato", "nuova").then((r) => r.count ?? 0)
+      : Promise.resolve(0),
+  ]);
+
+  const voci: { href: string; label: string; badge?: number }[] = [{ href: "/clienti", label: "Clienti eventi aziendali" }];
   if (RUOLI_GESTIONE.includes(p.ruolo)) voci.push({ href: "/nuovo", label: "Nuovo cliente / Import" });
-  if (p.ruolo === "admin") voci.push({ href: "/controllo", label: "Centro di controllo" });
+  voci.push({ href: "/formazione", label: "Formazione", badge: daLeggere });
+  if (campo) voci.push({ href: "/segnalazioni", label: "Segnalazioni" });
+  if (p.ruolo === "admin") voci.push({ href: "/controllo", label: "Centro di controllo", badge: nuove });
 
   return (
     <div className="md:flex min-h-screen">

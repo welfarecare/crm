@@ -223,10 +223,10 @@ function Riassunto({ r, finale }: { r: Riepilogo; finale: boolean }) {
       <ul className="flex flex-col gap-0.5">
         <li>Clienti nuovi: <strong>{numero(r.nuovi)}</strong></li>
         <li>Già presenti (completati, non duplicati): <strong>{numero(r.aggiornati)}</strong></li>
-        {r.non_attivi > 0 && <li>Ex clienti diretti, lasciati come sono: <strong>{numero(r.non_attivi)}</strong></li>}
+        {r.non_attivi > 0 && <li>Ex clienti, lasciati come sono: <strong>{numero(r.non_attivi)}</strong></li>}
         {r.scartati > 0 && <li>Righe senza nome scartate: <strong>{numero(r.scartati)}</strong></li>}
       </ul>
-      {!finale && <p className="text-xs mt-2 opacity-80">Data &quot;cliente diretto dal&quot;: dal file, o oggi se manca.</p>}
+      {!finale && <p className="text-xs mt-2 opacity-80">Data &quot;cliente dal&quot;: dal file, o oggi se manca.</p>}
     </div>
   );
 }

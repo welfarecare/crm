@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { data, giorno, oggiIso } from "@/lib/format";
-import { CAMPO_LABEL, type Cliente, type Referente } from "@/lib/types";
+import { CAMPO_LABEL, RUOLO_LABEL, type Cliente, type Referente, type Ruolo } from "@/lib/types";
 
 export type Modifica = { campo: string; valore_vecchio: string | null; valore_nuovo: string | null; fonte: string; created_at: string; utente: { nome: string } | null };
 
@@ -13,6 +13,8 @@ type Props = {
   cliente: Cliente & { autore: { nome: string } | null };
   referenti: Referente[];
   modifiche: Modifica[];
+  seguiti: string[];
+  persone: Persona[];
   gestisce: boolean;
   chiudi: string;
 };
@@ -20,7 +22,7 @@ type Props = {
 const CAMPI: { k: keyof Cliente; label: string; tipo?: string; largo?: boolean }[] = [
   { k: "ragione_sociale", label: "Ragione sociale", largo: true },
   { k: "piva", label: "P.IVA" },
-  { k: "diretto_dal", label: "Cliente diretto dal", tipo: "date" },
+  { k: "diretto_dal", label: "Cliente dal", tipo: "date" },
   { k: "indirizzo", label: "Indirizzo", largo: true },
   { k: "comune", label: "Comune" },
   { k: "provincia", label: "Provincia" },
@@ -35,7 +37,7 @@ function errore(e: { code?: string; message: string }) {
   return e.message;
 }
 
-export default function SchedaCliente({ cliente: c, referenti, modifiche, gestisce, chiudi }: Props) {
+export default function SchedaCliente({ cliente: c, referenti, modifiche, seguiti, persone, gestisce, chiudi }: Props) {
   const router = useRouter();
   const [modo, setModo] = useState<"vedi" | "modifica" | "cessa">("vedi");
   const [f, setF] = useState(() => Object.fromEntries([...CAMPI.map((x) => [x.k, String(c[x.k] ?? "")]), ["note", c.note ?? ""]]) as Record<string, string>);
@@ -72,7 +74,7 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, gestis
   }
 
   function riattiva() {
-    if (!confirm(`Rendere di nuovo ${c.ragione_sociale} cliente diretto? Tornerà visibile agli agenti.`)) return;
+    if (!confirm(`Rendere di nuovo ${c.ragione_sociale} cliente eventi aziendali? Tornerà visibile agli agenti.`)) return;
     start(async () => {
       const { error } = await sb.rpc("riattiva_cliente", { p_cliente: c.id });
       if (error) return setMsg({ ok: false, t: error.message });
@@ -87,8 +89,8 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, gestis
       <div className="flex justify-between items-start gap-2">
         <div>
           {c.attivo
-            ? <span className="tag tag-blue">Cliente diretto dal {giorno(c.diretto_dal)}</span>
-            : <span className="tag tag-warn">Non più cliente diretto dal {giorno(c.cessato_il)}</span>}
+            ? <span className="tag tag-blue">Cliente eventi aziendali dal {giorno(c.diretto_dal)}</span>
+            : <span className="tag tag-warn">Non più cliente dal {giorno(c.cessato_il)}</span>}
           <h2 className="text-xl font-semibold mt-2 mb-3">{c.ragione_sociale}</h2>
         </div>
         <div className="flex gap-1.5">
@@ -120,6 +122,7 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, gestis
         </form>
       ) : (
         <>
+          <SeguitoDa clienteId={c.id} nomeCliente={c.ragione_sociale} seguiti={seguiti} persone={persone} gestisce={gestisce} />
           <Voce k="P.IVA" v={c.piva} />
           <Voce k="Indirizzo" v={indirizzo} />
           <Voce k="Telefono · Mail" v={[c.telefono, c.email].filter(Boolean).join(" · ")} />
@@ -146,7 +149,7 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, gestis
       {gestisce && modo !== "modifica" && (c.attivo ? (
         modo === "cessa" ? (
           <form onSubmit={confermaCessa} className="mt-3 flex flex-col gap-3 border border-[#f1c4bf] rounded-lg p-4">
-            <div className="font-semibold text-sm">Non è più cliente diretto</div>
+            <div className="font-semibold text-sm">Non è più cliente</div>
             <div className="grid grid-cols-2 gap-3">
               <div><label className="label" htmlFor="c-data">Dal</label><input id="c-data" type="date" value={cessa.data} onChange={(e) => setCessa({ ...cessa, data: e.target.value })} /></div>
               <div className="col-span-2"><label className="label" htmlFor="c-motivo">Motivo</label><input id="c-motivo" required value={cessa.motivo} onChange={(e) => setCessa({ ...cessa, motivo: e.target.value })} placeholder="es. contratto scaduto, passato a un agente" /></div>
@@ -159,12 +162,12 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, gestis
           </form>
         ) : (
           <div className="mt-3 flex flex-col gap-1">
-            <button className="btn btn-danger self-start" onClick={() => { setMsg(null); setModo("cessa"); }}>Non è più cliente diretto…</button>
+            <button className="btn btn-danger self-start" onClick={() => { setMsg(null); setModo("cessa"); }}>Non è più cliente…</button>
             <span className="text-xs text-text-secondary">Sparisce dalla vista degli agenti ma resta nello storico, con data e motivo.</span>
           </div>
         )
       ) : (
-        <button className="btn self-start mt-3" onClick={riattiva} disabled={pending}>È di nuovo cliente diretto</button>
+        <button className="btn self-start mt-3" onClick={riattiva} disabled={pending}>È di nuovo cliente</button>
       ))}
     </section>
   );
@@ -181,11 +184,73 @@ function Voce({ k, v, pre }: { k: string; v: string | null | undefined; pre?: bo
 
 function descrivi(m: Modifica) {
   const nome = CAMPO_LABEL[m.campo] ?? m.campo;
-  if (m.campo === "attivo") return m.valore_nuovo === "true" ? "tornato cliente diretto" : "segnato come non più cliente diretto";
+  if (m.campo === "attivo") return m.valore_nuovo === "true" ? "tornato cliente" : "segnato come non più cliente";
   if (m.campo === "cessato_il" || m.campo === "cessato_motivo") return m.valore_nuovo ? `${nome}: ${m.campo === "cessato_il" ? giorno(m.valore_nuovo) : m.valore_nuovo}` : `${nome} tolto`;
   if (!m.valore_vecchio) return `${nome} aggiunto`;
   if (!m.valore_nuovo) return `${nome} cancellato`;
   return `${nome} modificato`;
+}
+
+// ---------------------------------------------------------------------------
+type Persona = { id: string; nome: string; email: string; ruolo: Ruolo; attivo: boolean };
+
+function SeguitoDa({ clienteId, nomeCliente, seguiti, persone, gestisce }: { clienteId: string; nomeCliente: string; seguiti: string[]; persone: Persona[]; gestisce: boolean }) {
+  const router = useRouter();
+  const [aperto, setAperto] = useState(false);
+  const [scelti, setScelti] = useState<Set<string>>(new Set(seguiti));
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const nome = (p: Persona) => p.nome || p.email;
+  const attuali = persone.filter((p) => seguiti.includes(p.id));
+
+  function salva() {
+    start(async () => {
+      const sb = createClient();
+      const togliere = seguiti.filter((id) => !scelti.has(id));
+      const aggiungere = [...scelti].filter((id) => !seguiti.includes(id));
+      if (togliere.length) {
+        const { error } = await sb.from("clienti_seguiti").delete().eq("cliente_id", clienteId).in("utente_id", togliere);
+        if (error) return setErr(error.message);
+      }
+      if (aggiungere.length) {
+        const { error } = await sb.from("clienti_seguiti").insert(aggiungere.map((utente_id) => ({ cliente_id: clienteId, utente_id })));
+        if (error) return setErr(error.message);
+      }
+      const nomi = persone.filter((p) => scelti.has(p.id)).map(nome);
+      await sb.rpc("registra_attivita", { p_azione: `ha indicato chi segue ${nomeCliente}: ${nomi.join(", ") || "Direzione"}` });
+      setAperto(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="mb-3">
+      <div className="k">Seguito da</div>
+      <div className="text-sm mt-0.5 flex flex-wrap gap-x-2 items-center">
+        <span>{attuali.length ? attuali.map((p) => `${nome(p)} (${RUOLO_LABEL[p.ruolo].toLowerCase()})`).join(" · ") : "Direzione"}</span>
+        {gestisce && !aperto && <button className="text-xs text-accent-text underline" onClick={() => { setScelti(new Set(seguiti)); setErr(null); setAperto(true); }}>modifica</button>}
+      </div>
+      {aperto && (
+        <div className="mt-2 p-3 bg-surface-muted rounded-lg flex flex-col gap-2">
+          <p className="text-xs text-text-secondary">Spunta chi ha gestito questo cliente. Nessuno = Direzione. Gli agenti non vedono questa informazione.</p>
+          <div className="flex flex-col gap-1.5 max-h-56 overflow-auto">
+            {persone.map((p) => (
+              <label key={p.id} className="flex gap-2 items-center text-sm">
+                <input type="checkbox" checked={scelti.has(p.id)} onChange={(e) => { const n = new Set(scelti); if (e.target.checked) n.add(p.id); else n.delete(p.id); setScelti(n); }} />
+                {nome(p)} <span className="text-text-secondary">· {RUOLO_LABEL[p.ruolo]}{p.attivo ? "" : " · disattivato"}</span>
+              </label>
+            ))}
+            {persone.length === 0 && <span className="text-sm text-text-secondary">Nessun agente o incaricato creato nel Centro di controllo.</span>}
+          </div>
+          {err && <div className="avviso avviso-err text-sm">{err}</div>}
+          <div className="flex gap-2">
+            <button className="btn btn-primary btn-sm" onClick={salva} disabled={pending}>Salva</button>
+            <button className="btn btn-sm" onClick={() => setAperto(false)}>Annulla</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------

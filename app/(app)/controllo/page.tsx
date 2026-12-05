@@ -3,9 +3,10 @@ import { richiediProfilo, livelloMfa } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { data, giornoOra, numero } from "@/lib/format";
-import { RUOLO_COSA_FA, RUOLO_LABEL, type Profilo } from "@/lib/types";
+import { RUOLO_COSA_FA, RUOLO_LABEL, destinatariDi, type Contenuto, type Profilo } from "@/lib/types";
 import DettaglioUtente from "./DettaglioUtente";
 import NuovoUtente from "./NuovoUtente";
+import Segnalazioni from "./Segnalazioni";
 
 const LIMITE_GRATUITO = 500 * 1024 * 1024;
 
@@ -14,11 +15,14 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: utenti }, { data: visioni }, { data: sistema }, { data: registro }] = await Promise.all([
+  const [{ data: utenti }, { data: visioni }, { data: sistema }, { data: registro }, { data: segnalazioni }, { data: contenuti }, { data: letture }] = await Promise.all([
     supabase.from("profili").select("*").order("attivo", { ascending: false }).order("ruolo").order("nome"),
     supabase.rpc("prese_visione_utenti"),
     supabase.rpc("stato_sistema"),
     supabase.from("registro_attivita").select("azione, created_at, utente:profili(nome)").order("created_at", { ascending: false }).limit(50),
+    supabase.from("segnalazioni").select("*, autore:profili!segnalazioni_utente_id_fkey(nome, ruolo)").order("created_at", { ascending: false }).limit(200),
+    supabase.from("contenuti").select("id, destinatari").eq("pubblicato", true).eq("archiviato", false),
+    supabase.from("letture").select("contenuto_id, utente_id"),
   ]);
 
   // ultimo accesso (solo con doppia verifica attiva: il server lo legge con la chiave riservata)
@@ -34,6 +38,12 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
   const s = sistema as { db_bytes: number; clienti: number; non_attivi: number; utenti: number; aggiornato_at: string } | null;
   const percento = s ? Math.round((s.db_bytes / LIMITE_GRATUITO) * 100) : 0;
   type Reg = { azione: string; created_at: string; utente: { nome: string } | null };
+  const pubblicati = (contenuti ?? []) as Pick<Contenuto, "id" | "destinatari">[];
+  const lette = new Set((letture ?? []).map((l) => `${l.contenuto_id}|${l.utente_id}`));
+  const formazione = (u: Profilo) => {
+    const suoi = pubblicati.filter((c) => destinatariDi(c.destinatari).includes(u.ruolo));
+    return { letti: suoi.filter((c) => lette.has(`${c.id}|${u.id}`)).length, totale: suoi.length };
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -42,14 +52,16 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
         <p className="text-sm text-text-secondary">Visibile solo all&apos;amministratore.</p>
       </div>
 
+      <Segnalazioni righe={(segnalazioni ?? []) as unknown as Parameters<typeof Segnalazioni>[0]["righe"]} />
+
       <section className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <div className="card p-4">
           <div className="k">Database (piano gratuito: 500 MB)</div>
           <div className="text-xl font-semibold">{s ? `${(s.db_bytes / 1024 / 1024).toFixed(0)} MB` : "—"}</div>
           <div className="h-2 rounded-full bg-surface-muted mt-2 overflow-hidden"><div className={`h-full ${percento >= 70 ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, percento)}%` }} /></div>
         </div>
-        <div className="card p-4"><div className="k">Clienti diretti attivi</div><div className="text-xl font-semibold">{numero(s?.clienti)}</div></div>
-        <div className="card p-4"><div className="k">Non più diretti</div><div className="text-xl font-semibold">{numero(s?.non_attivi)}</div></div>
+        <div className="card p-4"><div className="k">Clienti eventi aziendali</div><div className="text-xl font-semibold">{numero(s?.clienti)}</div></div>
+        <div className="card p-4"><div className="k">Non più clienti</div><div className="text-xl font-semibold">{numero(s?.non_attivi)}</div></div>
         <div className="card p-4"><div className="k">Elenco aggiornato il</div><div className="text-xl font-semibold">{data(s?.aggiornato_at)}</div></div>
       </section>
 
@@ -57,7 +69,7 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
         <section className="card xl:col-span-3 overflow-x-auto self-start">
           <div className="p-4 pb-1"><h2 className="font-semibold">Utenti</h2></div>
           <table className="tabella">
-            <thead><tr><th>Nome</th><th>Ruolo</th><th>Cosa può fare</th><th>Presa visione dell&apos;elenco</th><th>Ultimo accesso</th><th>Stato</th></tr></thead>
+            <thead><tr><th>Nome</th><th>Ruolo</th><th>Cosa può fare</th><th>Presa visione dell&apos;elenco</th><th>Formazione letta</th><th>Ultimo accesso</th><th>Stato</th></tr></thead>
             <tbody>
               {lista.map((u) => {
                 const consulta = u.ruolo === "agente" || u.ruolo === "incaricato";
@@ -73,6 +85,7 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
                         : !v ? <span className="tag tag-warn">mai</span>
                         : <>{data(v.ultima)} {aggiornata ? <span className="tag">aggiornata</span> : <span className="tag tag-warn">da aggiornare</span>}</>}
                     </td>
+                    <td className="text-sm whitespace-nowrap">{(() => { const f = formazione(u); return f.totale ? `${f.letti} su ${f.totale}` : "—"; })()}</td>
                     <td className="text-sm whitespace-nowrap">{accessi.size ? (accessi.get(u.id) ? data(accessi.get(u.id)) : "mai") : "—"}</td>
                     <td>{u.attivo ? <span className="tag tag-blue">Attivo</span> : <span className="tag">Disattivato</span>}</td>
                   </tr>

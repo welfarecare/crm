@@ -6,8 +6,8 @@ import "@fontsource/poppins/700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Clienti diretti · WelfareCare",
-  description: "Anagrafica dei clienti diretti WelfareCare",
+  title: "Clienti eventi aziendali · WelfareCare",
+  description: "Clienti degli eventi aziendali WelfareCare",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

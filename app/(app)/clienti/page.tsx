@@ -2,7 +2,7 @@ import Link from "next/link";
 import { richiediProfilo } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { dataOra, giorno, numero } from "@/lib/format";
-import { RUOLI_DETTAGLI, RUOLI_GESTIONE, type Cliente, type Referente } from "@/lib/types";
+import { RUOLI_DETTAGLI, RUOLI_GESTIONE, type Cliente, type Referente, type Ruolo } from "@/lib/types";
 import PresaVisione from "./PresaVisione";
 import SchedaCliente, { type Modifica } from "./SchedaCliente";
 
@@ -36,10 +36,11 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
   return (
     <div className="flex flex-col gap-5 max-w-5xl">
       <div>
-        <h1 className="text-2xl font-semibold">Clienti diretti WelfareCare</h1>
+        <h1 className="text-2xl font-semibold">Clienti eventi aziendali</h1>
         <p className="text-sm text-text-secondary">
-          Aziende con contratto diretto con la mandante: sono gestite dalla direzione. Non contattarle; per qualsiasi richiesta rimanda alla direzione.
+          Aziende che fanno <strong>eventi aziendali</strong> con WelfareCare: le segue la direzione. Non contattarle; se una di queste ti contatta, rimandala alla direzione.
         </p>
+        <p className="text-xs text-text-secondary mt-1">I clienti degli eventi pubblici non sono in questo elenco. Hai notizie su un&apos;azienda? <Link href="/segnalazioni">Mandaci una segnalazione</Link>.</p>
       </div>
 
       {s && (s.da_confermare ? (
@@ -72,14 +73,14 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
 
       {error && <div className="avviso avviso-err">{error.message}</div>}
       <div className="text-sm text-text-secondary">
-        {filtrato ? `${numero(lista.length)} risultati su ${numero(s?.totale)} clienti diretti` : `${numero(lista.length)} clienti diretti`}
+        {filtrato ? `${numero(lista.length)} risultati su ${numero(s?.totale)} clienti` : `${numero(lista.length)} clienti eventi aziendali`}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {lista.map((c) => (
           <article key={c.id} className="card p-4 flex flex-col gap-1">
             <div className="flex justify-between gap-2 items-start">
-              <span className="text-[11px] font-semibold tracking-wide text-accent-text">CLIENTE DIRETTO WELFARECARE</span>
+              <span className="text-[11px] font-semibold tracking-wide text-accent-text">CLIENTE EVENTI AZIENDALI WELFARECARE</span>
               {c.nuovo && <span className="tag tag-warn">nuovo</span>}
             </div>
             <div className="font-semibold text-lg leading-snug">{c.ragione_sociale}</div>
@@ -92,10 +93,10 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
       </div>
       {lista.length === 0 && (
         <div className="card p-5 text-sm">
-          {filtrato ? <><strong>Nessun cliente diretto trovato.</strong> Se un&apos;azienda non compare nella ricerca, non è un cliente diretto.</> : "L'elenco è ancora vuoto."}
+          {filtrato ? <><strong>Nessun cliente trovato.</strong> Se un&apos;azienda non compare nella ricerca, non è un cliente eventi aziendali.</> : "L'elenco è ancora vuoto."}
         </div>
       )}
-      {lista.length > 0 && <p className="text-xs text-text-secondary">Se un&apos;azienda non compare nella ricerca, non è un cliente diretto.</p>}
+      {lista.length > 0 && <p className="text-xs text-text-secondary">Se un&apos;azienda non compare nella ricerca, non è un cliente eventi aziendali.</p>}
     </div>
   );
 }
@@ -104,7 +105,7 @@ async function VistaConsultazione({ q, comune }: { q: string; comune: string }) 
 // Ufficio, direzione, amministratore: elenco + scheda completa
 // ---------------------------------------------------------------------------
 type RigaUfficio = Pick<Cliente, "id" | "ragione_sociale" | "comune" | "provincia" | "diretto_dal" | "attivo" | "cessato_il"> & {
-  referenti_clienti: { nome: string; ruolo: string | null }[];
+  clienti_seguiti: { utente: { nome: string } | null }[];
 };
 
 async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | string[] | undefined>; gestisce: boolean }) {
@@ -116,7 +117,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
 
   let query = supabase
     .from("clienti")
-    .select("id, ragione_sociale, comune, provincia, diretto_dal, attivo, cessato_il, referenti_clienti(nome, ruolo)", { count: "exact" })
+    .select("id, ragione_sociale, comune, provincia, diretto_dal, attivo, cessato_il, clienti_seguiti(utente:profili(nome))", { count: "exact" })
     .order("ragione_sociale")
     .range((pagina - 1) * PER_PAGINA, pagina * PER_PAGINA - 1);
   if (stato === "attivi") query = query.eq("attivo", true);
@@ -146,7 +147,7 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap justify-between items-center gap-3">
         <h1 className="text-2xl font-semibold">
-          Clienti diretti <span className="text-base font-normal text-text-secondary">· {numero(attivi)} attivi</span>
+          Clienti eventi aziendali <span className="text-base font-normal text-text-secondary">· {numero(attivi)} attivi</span>
         </h1>
         {gestisce && <Link href="/nuovo" className="btn btn-primary">+ Nuovo cliente / Import</Link>}
       </div>
@@ -159,25 +160,25 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
             <label htmlFor="stato" className="sr-only">Stato</label>
             <select id="stato" name="stato" defaultValue={stato} className="!w-auto flex-[1_1_140px]">
               <option value="attivi">Attivi</option>
-              <option value="cessati">Non più diretti</option>
+              <option value="cessati">Non più clienti</option>
               <option value="tutti">Tutti</option>
             </select>
             <button className="btn">Cerca</button>
           </form>
           {error && <div className="avviso avviso-err m-3">{error.message}</div>}
           <table className="tabella">
-            <thead><tr><th>Azienda</th><th>Comune</th><th>Referente</th><th>Dal</th></tr></thead>
+            <thead><tr><th>Azienda</th><th>Comune</th><th>Seguito da</th><th>Dal</th></tr></thead>
             <tbody>
               {righe.map((c) => {
-                const r = c.referenti_clienti[0];
+                const seguito = c.clienti_seguiti.map((x) => x.utente?.nome).filter(Boolean).join(", ");
                 return (
                   <tr key={c.id} className={sel === c.id ? "bg-accent-bg" : ""}>
                     <td>
                       <Link href={link({ c: c.id })} className={sel === c.id ? "font-semibold" : ""} scroll={false}>{c.ragione_sociale}</Link>
-                      {!c.attivo && <span className="tag ml-2">non più diretto</span>}
+                      {!c.attivo && <span className="tag ml-2">non più cliente</span>}
                     </td>
                     <td>{c.comune ?? "—"}{c.provincia ? ` (${c.provincia})` : ""}</td>
-                    <td>{r ? `${r.nome}${r.ruolo ? ` · ${r.ruolo}` : ""}` : "—"}</td>
+                    <td>{seguito || <span className="text-text-secondary">Direzione</span>}</td>
                     <td className="whitespace-nowrap">{giorno(c.diretto_dal)}</td>
                   </tr>
                 );
@@ -215,15 +216,19 @@ async function VistaUfficio({ sp, gestisce }: { sp: Record<string, string | stri
 
 async function caricaScheda(id: string) {
   const supabase = await createClient();
-  const [{ data: cliente }, { data: referenti }, { data: modifiche }] = await Promise.all([
-    supabase.from("clienti").select("*, autore:profili(nome)").eq("id", id).maybeSingle(),
+  const [{ data: cliente }, { data: referenti }, { data: modifiche }, { data: seguiti }, { data: campo }] = await Promise.all([
+    supabase.from("clienti").select("*, autore:profili!clienti_created_by_fkey(nome)").eq("id", id).maybeSingle(),
     supabase.from("referenti_clienti").select("id, nome, ruolo, telefono, email").eq("cliente_id", id).order("created_at"),
     supabase.from("modifiche_clienti").select("campo, valore_vecchio, valore_nuovo, fonte, created_at, utente:profili(nome)").eq("cliente_id", id).order("created_at", { ascending: false }).limit(30),
+    supabase.from("clienti_seguiti").select("utente_id").eq("cliente_id", id),
+    supabase.from("profili").select("id, nome, email, ruolo, attivo").in("ruolo", ["agente", "incaricato"]).order("nome"),
   ]);
   if (!cliente) return null;
   return {
     cliente: cliente as Cliente & { updated_at: string; autore: { nome: string } | null },
     referenti: (referenti ?? []) as Referente[],
     modifiche: (modifiche ?? []) as unknown as Modifica[],
+    seguiti: (seguiti ?? []).map((x) => x.utente_id as string),
+    persone: (campo ?? []) as { id: string; nome: string; email: string; ruolo: Ruolo; attivo: boolean }[],
   };
 }
