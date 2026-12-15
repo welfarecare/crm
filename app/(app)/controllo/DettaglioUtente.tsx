@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { RUOLO_COSA_FA, RUOLO_LABEL, type Profilo, type Ruolo } from "@/lib/types";
+import { RUOLI_CAMPO, RUOLO_COSA_FA, RUOLO_LABEL, type Profilo, type Ruolo } from "@/lib/types";
+import { oggiIso } from "@/lib/format";
 import { passwordCasuale, passwordValida, REGOLA_PASSWORD } from "@/lib/password";
 import { azzeraDoppiaVerifica, impostaAttivo, nuovaPassword, salvaUtente } from "./azioni";
 
@@ -10,13 +11,14 @@ export default function DettaglioUtente({ utente, sonoIo }: { utente: Profilo; s
   const router = useRouter();
   const [nome, setNome] = useState(utente.nome);
   const [ruolo, setRuolo] = useState<Ruolo>(utente.ruolo);
+  const [addendum, setAddendum] = useState(utente.addendum_firmato_il ?? "");
   const [pw, setPw] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pending, start] = useTransition();
 
   function salva() {
     start(async () => {
-      const r = await salvaUtente(utente.id, { nome, ruolo });
+      const r = await salvaUtente(utente.id, { nome, ruolo, addendum: addendum || null });
       setMsg(r.ok ? { ok: true, t: "Salvato." } : { ok: false, t: r.errore });
       if (r.ok) router.refresh();
     });
@@ -61,7 +63,14 @@ export default function DettaglioUtente({ utente, sonoIo }: { utente: Profilo; s
           </select>
         </div>
       </div>
-      <p className="text-sm text-text-secondary -mt-2">{RUOLO_LABEL[ruolo]}: {RUOLO_COSA_FA[ruolo].toLowerCase()}.{ruolo === "agente" || ruolo === "incaricato" ? " Vede solo nome, comune, P.IVA e data dei clienti direzionali; legge la Formazione e manda segnalazioni." : ""}</p>
+      <p className="text-sm text-text-secondary -mt-2">{RUOLO_LABEL[ruolo]}: {RUOLO_COSA_FA[ruolo].toLowerCase()}.{RUOLI_CAMPO.includes(ruolo) ? " Vede solo nome, comune, P.IVA e data dei clienti direzionali; legge la Formazione e manda richieste e segnalazioni." : ""}</p>
+      {RUOLI_CAMPO.includes(ruolo) && (
+        <div>
+          <label className="label" htmlFor="u-add">Addendum firmato il</label>
+          <input id="u-add" type="date" max={oggiIso()} value={addendum} onChange={(e) => setAddendum(e.target.value)} className="!w-auto" />
+          {!utente.addendum_firmato_il && <p className="text-xs text-text-secondary mt-1">Senza questa data l&apos;account non si può attivare. Inseriscila, salva, poi &quot;Riattiva utente&quot;.</p>}
+        </div>
+      )}
 
       {msg && <div className={`avviso ${msg.ok ? "avviso-ok" : "avviso-err"}`}>{msg.t}</div>}
       <div className="flex flex-wrap gap-2">

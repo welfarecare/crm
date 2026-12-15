@@ -9,6 +9,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   if (await serveVerifica(p)) redirect("/sicurezza");
   const supabase = await createClient();
   const campo = RUOLI_CAMPO.includes(p.ruolo);
+  if (campo) {
+    const { data: reg } = await supabase.rpc("regolamento_da_confermare");
+    if (reg) redirect("/conferma-regolamento");
+  }
 
   // numeretti nel menu: contenuti non letti (campo), segnalazioni nuove (amministratore)
   const [daLeggere, nuove] = await Promise.all([
@@ -27,9 +31,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ]);
 
   const voci: { href: string; label: string; badge?: number }[] = [{ href: "/clienti", label: "Clienti direzionali" }];
-  if (RUOLI_GESTIONE.includes(p.ruolo)) voci.push({ href: "/nuovo", label: "Nuovo cliente / Import" });
+  if (RUOLI_GESTIONE.includes(p.ruolo)) voci.push({ href: "/nuovo", label: "Nuovo direzionale / Import" });
   voci.push({ href: "/formazione", label: "Formazione", badge: daLeggere });
-  if (campo) voci.push({ href: "/segnalazioni", label: "Segnalazioni" });
+  if (campo) voci.push({ href: "/segnalazioni", label: "Richieste e segnalazioni" });
+  voci.push({ href: "/regolamento", label: "Regolamento" });
   if (p.ruolo === "admin") voci.push({ href: "/controllo", label: "Centro di controllo", badge: nuove });
 
   return (

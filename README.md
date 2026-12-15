@@ -43,3 +43,14 @@ cp .env.example .env.local   # e compila i valori
 npm install
 npm run dev
 ```
+
+
+## Aggiornamento "Fase 1 – mandato" (dicembre 2026)
+
+Eseguire **una volta** `supabase/15_fase1_mandato.sql` nel SQL Editor (dopo 11–14; su installazione nuova: dopo `setup_completo.sql`).
+
+- **Riserva direzionale**: ogni azienda è *Cliente* o *In trattativa*, riservata per 12 mesi dall'ultima attività documentata. Le attività (con allegato) non si modificano né cancellano. La data di pubblicazione non si può cambiare. Le riserve scadute spariscono dall'elenco degli incaricati.
+- **Incaricati**: vedono solo "Gestito dalla direzione" e la data da cui l'azienda è riservata. Le *richieste di preventivo – evento aziendale* hanno campi obbligatori, allegato facoltativo, data e ora non modificabili; decadono dopo 12 mesi senza passaggi.
+- **Regolamento aziendale**: PDF a versioni pubblicato dal Centro di controllo; agenti e incaricati devono confermarlo prima di usare il CRM.
+- **Addendum**: agenti e incaricati non si possono creare né attivare senza la data di firma dell'addendum. Lo script disattiva quelli già attivi senza data.
+- **Allegati**: bucket privato `allegati` (10 MB per file), link temporanei di 2 minuti.

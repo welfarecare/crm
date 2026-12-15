@@ -75,7 +75,10 @@ export const CAMPI_IMPORT: { k: string; label: string; sinonimi: string[] }[] = 
   { k: "cap", label: "CAP", sinonimi: ["cap", "zip"] },
   { k: "diretto_dal", label: "Cliente dal", sinonimi: ["cliente dal", "cliente diretto dal", "diretto dal", "data contratto", "data firma", "data sottoscrizione", "decorrenza", "inizio contratto", "dal"] },
   { k: "referente", label: "Referente (nome e ruolo)", sinonimi: ["titolare amministratore", "titolare amministatore", "titolare", "amministratore", "referente", "contatto", "persona di riferimento", "responsabile", "chi ho sentito", "interlocutore", "nominativo", "persona"] },
-  { k: "cliente_di", label: "Cliente di (incaricato)", sinonimi: ["cliente di", "cliente dell incaricato", "seguito da", "gestito da", "incaricato", "agente di riferimento"] },
+  { k: "stato_riserva", label: "Stato (Cliente / In trattativa)", sinonimi: ["stato", "stato riserva", "cliente o trattativa", "tipo riserva"] },
+  { k: "ultima_attivita", label: "Data ultima attività", sinonimi: ["ultima attivita", "data ultima attivita", "data attivita", "ultimo contatto", "data ultimo evento"] },
+  { k: "descrizione_attivita", label: "Attività (descrizione)", sinonimi: ["descrizione attivita", "attivita", "traccia", "documento", "prova"] },
+  { k: "ambito", label: "Ambito", sinonimi: ["ambito"] },
   { k: "note", label: "Note", sinonimi: ["note", "nota", "commenti", "commento", "osservazioni", "esito", "appunti", "quando richiamare", "richiamare", "promemoria", "info"] },
 ];
 

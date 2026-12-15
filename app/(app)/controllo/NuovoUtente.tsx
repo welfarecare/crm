@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { RUOLO_COSA_FA, RUOLO_LABEL, type Ruolo } from "@/lib/types";
+import { RUOLI_CAMPO, RUOLO_COSA_FA, RUOLO_LABEL, type Ruolo } from "@/lib/types";
+import { oggiIso } from "@/lib/format";
 import { creaUtente } from "./azioni";
 import { passwordCasuale, passwordValida, REGOLA_PASSWORD } from "@/lib/password";
 
@@ -10,7 +11,7 @@ import { passwordCasuale, passwordValida, REGOLA_PASSWORD } from "@/lib/password
 export default function NuovoUtente() {
   const router = useRouter();
   const [aperto, setAperto] = useState(false);
-  const [f, setF] = useState({ email: "", nome: "", ruolo: "agente" as Ruolo, password: "" });
+  const [f, setF] = useState({ email: "", nome: "", ruolo: "agente" as Ruolo, password: "", addendum: "" });
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -26,7 +27,7 @@ export default function NuovoUtente() {
       const r = await creaUtente(f);
       if (!r.ok) return setMsg({ ok: false, t: r.errore });
       setMsg({ ok: true, t: `Utente creato: ${f.email}. Password da comunicare a voce: ${f.password}` });
-      setF({ email: "", nome: "", ruolo: "agente", password: passwordCasuale() });
+      setF({ email: "", nome: "", ruolo: "agente", password: passwordCasuale(), addendum: "" });
       router.push(`/controllo?u=${r.id}`);
       router.refresh();
     });
@@ -43,6 +44,13 @@ export default function NuovoUtente() {
           {(Object.keys(RUOLO_LABEL) as Ruolo[]).map((r) => <option key={r} value={r}>{RUOLO_LABEL[r]} · {RUOLO_COSA_FA[r].toLowerCase()}</option>)}
         </select>
       </div>
+      {RUOLI_CAMPO.includes(f.ruolo) && (
+        <div>
+          <label className="label" htmlFor="n-add">Addendum firmato il</label>
+          <input id="n-add" type="date" required max={oggiIso()} value={f.addendum} onChange={(e) => setF({ ...f, addendum: e.target.value })} />
+          <p className="text-xs text-text-secondary mt-1">Obbligatorio: senza addendum firmato l&apos;account non si può creare né attivare.</p>
+        </div>
+      )}
       <div>
         <label className="label" htmlFor="n-pw">Password temporanea</label>
         <div className="flex gap-2">

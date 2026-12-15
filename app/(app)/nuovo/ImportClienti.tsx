@@ -120,7 +120,7 @@ export default function ImportClienti() {
     <section className="card p-5 flex flex-col gap-4">
       <div>
         <h2 className="font-semibold text-lg">Da un file Excel o CSV</h2>
-        <p className="text-sm text-text-secondary">Titoli, legende e colonne in più vengono riconosciuti da soli. I clienti già presenti (stessa P.IVA, o stesso nome e comune) vengono completati, non duplicati.</p>
+        <p className="text-sm text-text-secondary">Titoli, legende e colonne in più vengono riconosciuti da soli. Le aziende già presenti (stessa P.IVA, o stesso nome e comune) vengono completate e classificate, non duplicate. Colonne utili: Stato, Data ultima attività, Attività, Ambito.</p>
       </div>
       <div>
         <label className="label" htmlFor="file">File</label>
@@ -141,15 +141,15 @@ export default function ImportClienti() {
           </div>
           <div className="overflow-x-auto border border-border rounded-lg">
             <table className="tabella">
-              <thead><tr><th>Azienda</th><th>Comune / Regione</th><th>Cliente di</th><th>Referente</th><th>Dal</th></tr></thead>
+              <thead><tr><th>Azienda</th><th>Comune / Regione</th><th>Stato</th><th>Ultima attività</th><th>Ambito</th></tr></thead>
               <tbody>
                 {esempio.map((r, i) => (
                   <tr key={i}>
                     <td className="font-medium">{r.ragione_sociale}</td>
                     <td>{[r.comune, r.regione].filter(Boolean).join(" · ") || "—"}</td>
-                    <td>{r.cliente_di ?? <span className="text-text-secondary">direzionale</span>}</td>
-                    <td>{r.referente_nome ?? "—"}{r.referente_ruolo ? <span className="text-text-secondary"> · {r.referente_ruolo}</span> : null}</td>
-                    <td className="whitespace-nowrap">{r.diretto_dal ?? <span className="text-text-secondary">oggi</span>}</td>
+                    <td>{r.stato_riserva ?? <span className="text-text-secondary">invariato / cliente</span>}</td>
+                    <td className="whitespace-nowrap">{r.ultima_attivita ?? r.diretto_dal ?? <span className="text-text-secondary">—</span>}{r.descrizione_attivita ? <div className="text-xs text-text-secondary">{r.descrizione_attivita}</div> : null}</td>
+                    <td>{r.ambito ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>
@@ -227,13 +227,7 @@ function Riassunto({ r, finale }: { r: Riepilogo; finale: boolean }) {
         {r.non_attivi > 0 && <li>Ex clienti, lasciati come sono: <strong>{numero(r.non_attivi)}</strong></li>}
         {r.scartati > 0 && <li>Righe senza nome scartate: <strong>{numero(r.scartati)}</strong></li>}
       </ul>
-      {r.incaricati_non_trovati.length > 0 && (
-        <div className="avviso avviso-warn mt-2 text-sm">
-          Questi nomi della colonna &quot;Cliente di&quot; non corrispondono a nessun agente o incaricato del CRM: <strong>{r.incaricati_non_trovati.join(", ")}</strong>.
-          {finale ? " Per quei clienti indicalo dalla scheda." : " Crea prima gli utenti nel Centro di controllo (o correggi il nome nel file), poi importa: altrimenti quei clienti entrano come direzionali."}
-        </div>
-      )}
-      {!finale && <p className="text-xs mt-2 opacity-80">Data &quot;cliente dal&quot;: dal file, o oggi se manca.</p>}
+      {!finale && <p className="text-xs mt-2 opacity-80">Per le aziende già presenti: se il file ha &quot;Stato&quot;, &quot;Data ultima attività&quot; o &quot;Ambito&quot;, vengono aggiornati e l&apos;attività viene registrata nella scheda. Le nuove aziende entrano come &quot;Cliente&quot; se lo stato manca.</p>}
     </div>
   );
 }

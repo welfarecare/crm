@@ -51,3 +51,31 @@ export function messaggioErrore(e: unknown) {
   if (e && typeof e === "object" && "message" in e) return String((e as { message: string }).message);
   return "Errore imprevisto";
 }
+
+/** "AAAA-MM-GG" + n mesi (come il database: fine mese se il giorno non esiste) */
+export function piuMesi(d: string, n: number) {
+  const [a, m, g] = d.slice(0, 10).split("-").map(Number);
+  const t = new Date(Date.UTC(a, m - 1 + n, 1));
+  const ultimo = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(g, ultimo));
+  return t.toISOString().slice(0, 10);
+}
+
+/** giorni da oggi a una data "AAAA-MM-GG" (negativi se passata) */
+export function giorniA(d: string) {
+  const oggi = new Date(oggiIso() + "T00:00:00Z").getTime();
+  return Math.round((new Date(d.slice(0, 10) + "T00:00:00Z").getTime() - oggi) / 86400000);
+}
+
+/** nome file sicuro per lo storage */
+export function nomeFile(n: string) {
+  const pulito = n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
+  return (pulito || "file").slice(-120);
+}
+
+/** "AAAA-MM-GG" + n giorni */
+export function piuGiorni(d: string, n: number) {
+  const t = new Date(d.slice(0, 10) + "T00:00:00Z");
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+}

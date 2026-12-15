@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { data, giorno, oggiIso } from "@/lib/format";
-import { CAMPO_LABEL, RUOLO_LABEL, type Cliente, type Referente, type Ruolo } from "@/lib/types";
+import { data, dataOra, giorniA, giorno, nomeFile, oggiIso, piuMesi } from "@/lib/format";
+import {
+  AMBITO_LABEL, CAMPO_LABEL, MESI_RISERVA, STATO_RISERVA_LABEL, STATO_SEGNALAZIONE_LABEL,
+  type Ambito, type Attivita, type Cliente, type Referente, type RichiestaAzienda, type StatoRiserva,
+} from "@/lib/types";
 
 export type Modifica = { campo: string; valore_vecchio: string | null; valore_nuovo: string | null; fonte: string; created_at: string; utente: { nome: string } | null };
 
@@ -13,8 +16,8 @@ type Props = {
   cliente: Cliente & { autore: { nome: string } | null };
   referenti: Referente[];
   modifiche: Modifica[];
-  seguiti: string[];
-  persone: Persona[];
+  attivita: Attivita[];
+  richieste: RichiestaAzienda[];
   gestisce: boolean;
   chiudi: string;
 };
@@ -22,7 +25,6 @@ type Props = {
 const CAMPI: { k: keyof Cliente; label: string; tipo?: string; largo?: boolean }[] = [
   { k: "ragione_sociale", label: "Ragione sociale", largo: true },
   { k: "piva", label: "P.IVA" },
-  { k: "diretto_dal", label: "Cliente dal", tipo: "date" },
   { k: "indirizzo", label: "Indirizzo", largo: true },
   { k: "comune", label: "Comune" },
   { k: "provincia", label: "Provincia" },
@@ -33,26 +35,42 @@ const CAMPI: { k: keyof Cliente; label: string; tipo?: string; largo?: boolean }
   { k: "sito", label: "Sito" },
 ];
 
+export const TIPI_ALLEGATO = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.eml,.msg,.txt";
+export const MAX_ALLEGATO = 10 * 1024 * 1024;
+
 function errore(e: { code?: string; message: string }) {
   if (e.code === "23505") return "Esiste già un cliente con questa P.IVA.";
   return e.message;
 }
 
-export default function SchedaCliente({ cliente: c, referenti, modifiche, seguiti, persone, gestisce, chiudi }: Props) {
+export async function apriAllegato(path: string) {
+  const { data: d, error } = await createClient().storage.from("allegati").createSignedUrl(path, 120);
+  if (error || !d) return alert("Allegato non disponibile.");
+  window.open(d.signedUrl, "_blank", "noopener");
+}
+
+export default function SchedaCliente({ cliente: c, referenti, modifiche, attivita, richieste, gestisce, chiudi }: Props) {
   const router = useRouter();
   const [modo, setModo] = useState<"vedi" | "modifica" | "cessa">("vedi");
-  const [f, setF] = useState(() => Object.fromEntries([...CAMPI.map((x) => [x.k, String(c[x.k] ?? "")]), ["note", c.note ?? ""]]) as Record<string, string>);
+  const [f, setF] = useState(() => ({
+    ...Object.fromEntries([...CAMPI.map((x) => [x.k, String(c[x.k] ?? "")]), ["note", c.note ?? ""]]),
+    stato_riserva: c.stato_riserva, ambito: c.ambito ?? "",
+  }) as Record<string, string>);
   const [cessa, setCessa] = useState({ data: oggiIso(), motivo: "" });
   const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null);
   const [pending, start] = useTransition();
   const sb = createClient();
+  const oggi = oggiIso();
+  const scaduta = c.riservata_fino < oggi;
+  const gg = giorniA(c.riservata_fino);
+  const pubblicato = new Date(c.pubblicato_at).getTime();
 
   function salva(e: React.FormEvent) {
     e.preventDefault();
     if (!f.ragione_sociale.trim()) return setMsg({ ok: false, t: "La ragione sociale è obbligatoria." });
     start(async () => {
       const dati = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim() || null]));
-      if (!dati.diretto_dal) dati.diretto_dal = c.diretto_dal;
+      dati.stato_riserva = f.stato_riserva;
       const { error } = await sb.from("clienti").update(dati).eq("id", c.id);
       if (error) return setMsg({ ok: false, t: errore(error) });
       await sb.rpc("registra_attivita", { p_azione: `ha modificato la scheda di ${dati.ragione_sociale}` });
@@ -74,8 +92,8 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
     });
   }
 
-  function riattiva() {
-    if (!confirm(`Rendere di nuovo ${c.ragione_sociale} cliente direzionale? Tornerà visibile agli agenti.`)) return;
+  function ripubblica() {
+    if (!confirm(`Ripubblicare ${c.ragione_sociale} tra i direzionali? La riserva vincola gli incaricati da adesso.`)) return;
     start(async () => {
       const { error } = await sb.rpc("riattiva_cliente", { p_cliente: c.id });
       if (error) return setMsg({ ok: false, t: error.message });
@@ -89,9 +107,11 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
     <section className="card p-5 flex flex-col gap-1">
       <div className="flex justify-between items-start gap-2">
         <div>
-          {c.attivo
-            ? <span className="tag tag-blue">Cliente direzionale dal {giorno(c.diretto_dal)}</span>
-            : <span className="tag tag-warn">Non più cliente dal {giorno(c.cessato_il)}</span>}
+          {!c.attivo
+            ? <span className="tag tag-warn">Tolta dall&apos;elenco dal {giorno(c.cessato_il)}</span>
+            : scaduta
+              ? <span className="tag tag-warn">Riserva scaduta il {giorno(c.riservata_fino)}</span>
+              : <span className={`tag ${c.stato_riserva === "trattativa" ? "tag-warn" : "tag-blue"}`}>{STATO_RISERVA_LABEL[c.stato_riserva]} · riservata fino al {giorno(c.riservata_fino)}</span>}
           <h2 className="text-xl font-semibold mt-2 mb-3">{c.ragione_sociale}</h2>
         </div>
         <div className="flex gap-1.5">
@@ -100,21 +120,33 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
         </div>
       </div>
 
-      {!c.attivo && (
-        <div className="avviso avviso-warn mb-3 text-sm">
-          Motivo: {c.cessato_motivo ?? "—"}. Non compare più agli agenti.
-        </div>
-      )}
+      {!c.attivo && <div className="avviso avviso-warn mb-3 text-sm">Motivo: {c.cessato_motivo ?? "—"}. Non compare agli incaricati.</div>}
+      {c.attivo && scaduta && <div className="avviso avviso-warn mb-3 text-sm">Nessuna attività documentata negli ultimi {MESI_RISERVA} mesi: gli incaricati non la vedono più. Aggiungi un&apos;attività per rinnovarla, oppure toglila dall&apos;elenco.</div>}
+      {c.attivo && !scaduta && gg <= 30 && <div className="avviso avviso-warn mb-3 text-sm">La riserva scade tra {gg} giorni. Con una nuova attività documentata si rinnova per {MESI_RISERVA} mesi.</div>}
 
       {modo === "modifica" ? (
         <form onSubmit={salva} autoComplete="off" className="grid grid-cols-2 gap-3">
           {CAMPI.map((x) => (
             <div key={x.k} className={x.largo ? "col-span-2" : ""}>
               <label className="label" htmlFor={`e-${x.k}`}>{x.label}</label>
-              <input id={`e-${x.k}`} type={x.tipo ?? "text"} value={f[x.k]} required={x.k === "ragione_sociale" || x.k === "diretto_dal"} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} />
+              <input id={`e-${x.k}`} type={x.tipo ?? "text"} value={f[x.k]} required={x.k === "ragione_sociale"} onChange={(e) => setF({ ...f, [x.k]: e.target.value })} />
             </div>
           ))}
-          <div className="col-span-2"><label className="label" htmlFor="e-note">Note</label><textarea id="e-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+          <div>
+            <label className="label" htmlFor="e-stato">Stato</label>
+            <select id="e-stato" value={f.stato_riserva} onChange={(e) => setF({ ...f, stato_riserva: e.target.value as StatoRiserva })}>
+              {(Object.keys(STATO_RISERVA_LABEL) as StatoRiserva[]).map((k) => <option key={k} value={k}>{STATO_RISERVA_LABEL[k]}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="e-amb">Ambito</label>
+            <select id="e-amb" value={f.ambito} onChange={(e) => setF({ ...f, ambito: e.target.value })}>
+              <option value="">—</option>
+              {(Object.keys(AMBITO_LABEL) as Ambito[]).map((k) => <option key={k} value={k}>{AMBITO_LABEL[k]}</option>)}
+            </select>
+          </div>
+          <div className="col-span-2"><label className="label" htmlFor="e-note">Note interne</label><textarea id="e-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></div>
+          <p className="col-span-2 text-xs text-text-secondary">La data di pubblicazione non si può modificare. La scadenza si sposta solo aggiungendo un&apos;attività documentata.</p>
           {msg && !msg.ok && <div className="avviso avviso-err col-span-2">{msg.t}</div>}
           <div className="col-span-2 flex gap-2">
             <button className="btn btn-primary" disabled={pending}>Salva</button>
@@ -123,13 +155,30 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
         </form>
       ) : (
         <>
-          <SeguitoDa clienteId={c.id} nomeCliente={c.ragione_sociale} seguiti={seguiti} persone={persone} gestisce={gestisce} />
+          <Voce k="Pubblicata nell'elenco" v={`${dataOra(c.pubblicato_at)} · non modificabile`} />
+          {c.ambito && <Voce k="Ambito" v={AMBITO_LABEL[c.ambito]} />}
+          <AttivitaDocumentate clienteId={c.id} nomeCliente={c.ragione_sociale} attivita={attivita} trattativa={c.stato_riserva === "trattativa"} gestisce={gestisce && c.attivo} />
+          <div className="mb-3">
+            <div className="k">Richieste e segnalazioni degli incaricati</div>
+            {richieste.length === 0 ? <div className="text-sm mt-0.5">Nessuna</div> : (
+              <ul className="text-sm mt-1 flex flex-col gap-1">
+                {richieste.map((r) => (
+                  <li key={r.id}>
+                    <strong className="font-medium">{r.autore}</strong> · {dataOra(r.created_at)} · {STATO_SEGNALAZIONE_LABEL[r.stato]}{" "}
+                    {new Date(r.created_at).getTime() < pubblicato
+                      ? <span className="tag tag-warn">prima della pubblicazione: trattativa salva</span>
+                      : <span className="tag">dopo la pubblicazione</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <Voce k="P.IVA" v={c.piva} />
           <Voce k="Indirizzo" v={indirizzo} />
           <Voce k="Telefono · Mail" v={[c.telefono, c.email].filter(Boolean).join(" · ")} />
           {c.sito && <Voce k="Sito" v={c.sito} />}
           <Referenti clienteId={c.id} referenti={referenti} gestisce={gestisce} />
-          {c.note && <Voce k="Note" v={c.note} pre />}
+          {c.note && <Voce k="Note interne" v={c.note} pre />}
           {msg && <div className={`avviso ${msg.ok ? "avviso-ok" : "avviso-err"} text-sm`}>{msg.t}</div>}
         </>
       )}
@@ -140,20 +189,20 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
           {modifiche.map((m, i) => (
             <li key={i}>
               {data(m.created_at)} · {descrivi(m)}
-              {(m.utente?.nome || m.fonte === "import") && <span> ({[m.fonte === "import" ? "import" : "", m.utente?.nome].filter(Boolean).join(", ")})</span>}
+              {(m.utente?.nome || m.fonte !== "manuale") && <span> ({[m.fonte !== "manuale" ? m.fonte : "", m.utente?.nome].filter(Boolean).join(", ")})</span>}
             </li>
           ))}
-          <li>{data(c.created_at)} · inserito nel CRM{c.autore?.nome ? ` (${c.autore.nome})` : ""}</li>
+          <li>{dataOra(c.created_at)} · inserito nel CRM{c.autore?.nome ? ` (${c.autore.nome})` : ""}</li>
         </ul>
       </div>
 
       {gestisce && modo !== "modifica" && (c.attivo ? (
         modo === "cessa" ? (
           <form onSubmit={confermaCessa} className="mt-3 flex flex-col gap-3 border border-[#f1c4bf] rounded-lg p-4">
-            <div className="font-semibold text-sm">Non è più cliente</div>
+            <div className="font-semibold text-sm">Togli dall&apos;elenco direzionale</div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="label" htmlFor="c-data">Dal</label><input id="c-data" type="date" value={cessa.data} onChange={(e) => setCessa({ ...cessa, data: e.target.value })} /></div>
-              <div className="col-span-2"><label className="label" htmlFor="c-motivo">Motivo</label><input id="c-motivo" required value={cessa.motivo} onChange={(e) => setCessa({ ...cessa, motivo: e.target.value })} placeholder="es. contratto scaduto, passato a un agente" /></div>
+              <div><label className="label" htmlFor="c-data">Dal</label><input id="c-data" type="date" value={cessa.data} max={oggi} onChange={(e) => setCessa({ ...cessa, data: e.target.value })} /></div>
+              <div className="col-span-2"><label className="label" htmlFor="c-motivo">Motivo</label><input id="c-motivo" required value={cessa.motivo} onChange={(e) => setCessa({ ...cessa, motivo: e.target.value })} placeholder="es. trattativa chiusa senza esito, nessuna attività" /></div>
             </div>
             {msg && !msg.ok && <div className="avviso avviso-err text-sm">{msg.t}</div>}
             <div className="flex gap-2">
@@ -163,14 +212,88 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, seguit
           </form>
         ) : (
           <div className="mt-3 flex flex-col gap-1">
-            <button className="btn btn-danger self-start" onClick={() => { setMsg(null); setModo("cessa"); }}>Non è più cliente…</button>
-            <span className="text-xs text-text-secondary">Sparisce dalla vista degli agenti ma resta nello storico, con data e motivo.</span>
+            <button className="btn btn-danger self-start" onClick={() => { setMsg(null); setModo("cessa"); }}>Togli dall&apos;elenco…</button>
+            <span className="text-xs text-text-secondary">L&apos;azienda torna libera per gli incaricati; scheda, attività e cronologia restano.</span>
           </div>
         )
       ) : (
-        <button className="btn self-start mt-3" onClick={riattiva} disabled={pending}>È di nuovo cliente</button>
+        <button className="btn self-start mt-3" onClick={ripubblica} disabled={pending}>Ripubblica tra i direzionali</button>
       ))}
     </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function AttivitaDocumentate({ clienteId, nomeCliente, attivita, trattativa, gestisce }: { clienteId: string; nomeCliente: string; attivita: Attivita[]; trattativa: boolean; gestisce: boolean }) {
+  const router = useRouter();
+  const [aperto, setAperto] = useState<false | "attivita" | "cliente">(false);
+  const [f, setF] = useState({ data: oggiIso(), descrizione: "" });
+  const [file, setFile] = useState<File | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function salva(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    if (f.descrizione.trim().length < 3) return setErr("Descrivi l'attività (es. offerta inviata a…, incontro con…).");
+    if (file && file.size > MAX_ALLEGATO) return setErr("L'allegato supera i 10 MB.");
+    start(async () => {
+      const sb = createClient();
+      let file_path: string | null = null;
+      if (file) {
+        file_path = `attivita/${clienteId}/${crypto.randomUUID()}/${nomeFile(file.name)}`;
+        const { error } = await sb.storage.from("allegati").upload(file_path, file, { upsert: false });
+        if (error) return setErr(`Allegato non caricato: ${error.message}`);
+      }
+      const { error } = await sb.from("attivita_clienti").insert({ cliente_id: clienteId, data: f.data, descrizione: f.descrizione.trim(), file_path, file_nome: file?.name ?? null });
+      if (error) return setErr(error.message);
+      if (aperto === "cliente") {
+        const { error: e2 } = await sb.from("clienti").update({ stato_riserva: "cliente" }).eq("id", clienteId);
+        if (e2) return setErr(e2.message);
+      }
+      await sb.rpc("registra_attivita", { p_azione: `ha aggiunto un'attività a ${nomeCliente}${aperto === "cliente" ? " (diventa cliente)" : ""}: ${f.descrizione.trim().slice(0, 120)}` });
+      setAperto(false);
+      setF({ data: oggiIso(), descrizione: "" });
+      setFile(null);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="mb-3">
+      <div className="k">Attività documentate</div>
+      {attivita.length === 0 ? <div className="text-sm mt-0.5">—</div> : (
+        <ul className="text-sm mt-1 flex flex-col gap-1">
+          {attivita.map((a) => (
+            <li key={a.id}>
+              <strong className="font-medium">{giorno(a.data)}</strong> · {a.descrizione}
+              {a.file_path && <> · <button type="button" className="text-accent-text underline" onClick={() => apriAllegato(a.file_path!)}>{a.file_nome ?? "allegato"}</button></>}
+              {a.autore?.nome && <span className="text-text-secondary"> ({a.autore.nome})</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {gestisce && !aperto && (
+        <div className="flex flex-wrap gap-2 mt-2">
+          <button className="btn btn-sm" onClick={() => { setErr(null); setAperto("attivita"); }}>+ Attività (rinnova {MESI_RISERVA} mesi)</button>
+          {trattativa && <button className="btn btn-sm" onClick={() => { setErr(null); setF({ ...f, descrizione: "Contratto / evento confermato" }); setAperto("cliente"); }}>Diventa cliente</button>}
+        </div>
+      )}
+      {aperto && (
+        <form onSubmit={salva} className="grid grid-cols-2 gap-2 mt-2 p-3 bg-surface-muted rounded-lg">
+          <div><label className="label" htmlFor="a-data">Data dell&apos;attività</label><input id="a-data" type="date" required max={oggiIso()} value={f.data} onChange={(e) => setF({ ...f, data: e.target.value })} /></div>
+          <div className="text-xs text-text-secondary self-end pb-2">Riservata fino al {giorno(piuMesi(f.data || oggiIso(), MESI_RISERVA))}</div>
+          <div className="col-span-2"><label className="label" htmlFor="a-desc">Cosa è successo</label><input id="a-desc" required value={f.descrizione} onChange={(e) => setF({ ...f, descrizione: e.target.value })} placeholder="es. offerta inviata a [referente], incontro con l'HR" /></div>
+          <div className="col-span-2"><label className="label" htmlFor="a-file">Documento (facoltativo, max 10 MB)</label><input id="a-file" type="file" accept={TIPI_ALLEGATO} onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></div>
+          {err && <div className="avviso avviso-err col-span-2 text-sm">{err}</div>}
+          <p className="col-span-2 text-xs text-text-secondary">Le attività non si possono modificare né cancellare: restano come prova.</p>
+          <div className="col-span-2 flex gap-2">
+            <button className="btn btn-primary btn-sm" disabled={pending}>{aperto === "cliente" ? "Salva e segna come cliente" : "Salva attività"}</button>
+            <button type="button" className="btn btn-sm" onClick={() => setAperto(false)}>Annulla</button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -185,73 +308,15 @@ function Voce({ k, v, pre }: { k: string; v: string | null | undefined; pre?: bo
 
 function descrivi(m: Modifica) {
   const nome = CAMPO_LABEL[m.campo] ?? m.campo;
-  if (m.campo === "attivo") return m.valore_nuovo === "true" ? "tornato cliente" : "segnato come non più cliente";
+  if (m.campo === "attivo") return m.valore_nuovo === "true" ? "ripubblicata tra i direzionali" : "tolta dall'elenco";
+  if (m.campo === "pubblicato_at") return "nuova data di pubblicazione";
+  if (m.campo === "ultima_attivita") return m.valore_nuovo ? `ultima attività: ${giorno(m.valore_nuovo)} (riservata fino al ${giorno(piuMesi(m.valore_nuovo, MESI_RISERVA))})` : "ultima attività";
+  if (m.campo === "stato_riserva") return `stato: ${STATO_RISERVA_LABEL[m.valore_nuovo as StatoRiserva] ?? m.valore_nuovo}`;
+  if (m.campo === "ambito") return m.valore_nuovo ? `ambito: ${AMBITO_LABEL[m.valore_nuovo as Ambito] ?? m.valore_nuovo}` : "ambito tolto";
   if (m.campo === "cessato_il" || m.campo === "cessato_motivo") return m.valore_nuovo ? `${nome}: ${m.campo === "cessato_il" ? giorno(m.valore_nuovo) : m.valore_nuovo}` : `${nome} tolto`;
   if (!m.valore_vecchio) return `${nome} aggiunto`;
   if (!m.valore_nuovo) return `${nome} cancellato`;
   return `${nome} modificato`;
-}
-
-// ---------------------------------------------------------------------------
-type Persona = { id: string; nome: string; email: string; ruolo: Ruolo; attivo: boolean };
-
-function SeguitoDa({ clienteId, nomeCliente, seguiti, persone, gestisce }: { clienteId: string; nomeCliente: string; seguiti: string[]; persone: Persona[]; gestisce: boolean }) {
-  const router = useRouter();
-  const [aperto, setAperto] = useState(false);
-  const [scelti, setScelti] = useState<Set<string>>(new Set(seguiti));
-  const [err, setErr] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  const nome = (p: Persona) => p.nome || p.email;
-  const attuali = persone.filter((p) => seguiti.includes(p.id));
-
-  function salva() {
-    start(async () => {
-      const sb = createClient();
-      const togliere = seguiti.filter((id) => !scelti.has(id));
-      const aggiungere = [...scelti].filter((id) => !seguiti.includes(id));
-      if (togliere.length) {
-        const { error } = await sb.from("clienti_seguiti").delete().eq("cliente_id", clienteId).in("utente_id", togliere);
-        if (error) return setErr(error.message);
-      }
-      if (aggiungere.length) {
-        const { error } = await sb.from("clienti_seguiti").insert(aggiungere.map((utente_id) => ({ cliente_id: clienteId, utente_id })));
-        if (error) return setErr(error.message);
-      }
-      const nomi = persone.filter((p) => scelti.has(p.id)).map(nome);
-      await sb.rpc("registra_attivita", { p_azione: `ha indicato di chi è cliente ${nomeCliente}: ${nomi.join(", ") || "direzionale"}` });
-      setAperto(false);
-      router.refresh();
-    });
-  }
-
-  return (
-    <div className="mb-3">
-      <div className="k">Cliente di</div>
-      <div className="text-sm mt-0.5 flex flex-wrap gap-x-2 items-center">
-        <span>{attuali.length ? attuali.map((p) => `${nome(p)} (${RUOLO_LABEL[p.ruolo].toLowerCase()})`).join(" · ") : "Direzione"}</span>
-        {gestisce && !aperto && <button className="text-xs text-accent-text underline" onClick={() => { setScelti(new Set(seguiti)); setErr(null); setAperto(true); }}>modifica</button>}
-      </div>
-      {aperto && (
-        <div className="mt-2 p-3 bg-surface-muted rounded-lg flex flex-col gap-2">
-          <p className="text-xs text-text-secondary">Spunta l&apos;incaricato o l&apos;agente di cui è cliente. Nessuno = gestione direzionale. Gli agenti vedono &quot;Cliente di [nome]&quot;.</p>
-          <div className="flex flex-col gap-1.5 max-h-56 overflow-auto">
-            {persone.map((p) => (
-              <label key={p.id} className="flex gap-2 items-center text-sm">
-                <input type="checkbox" checked={scelti.has(p.id)} onChange={(e) => { const n = new Set(scelti); if (e.target.checked) n.add(p.id); else n.delete(p.id); setScelti(n); }} />
-                {nome(p)} <span className="text-text-secondary">· {RUOLO_LABEL[p.ruolo]}{p.attivo ? "" : " · disattivato"}</span>
-              </label>
-            ))}
-            {persone.length === 0 && <span className="text-sm text-text-secondary">Nessun agente o incaricato creato nel Centro di controllo.</span>}
-          </div>
-          {err && <div className="avviso avviso-err text-sm">{err}</div>}
-          <div className="flex gap-2">
-            <button className="btn btn-primary btn-sm" onClick={salva} disabled={pending}>Salva</button>
-            <button className="btn btn-sm" onClick={() => setAperto(false)}>Annulla</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------

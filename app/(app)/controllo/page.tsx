@@ -2,8 +2,9 @@ import Link from "next/link";
 import { richiediProfilo, livelloMfa } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { data, giornoOra, numero } from "@/lib/format";
-import { RUOLO_COSA_FA, RUOLO_LABEL, destinatariDi, type Contenuto, type Profilo } from "@/lib/types";
+import { data, giorno, giornoOra, numero } from "@/lib/format";
+import { RUOLI_CAMPO, RUOLO_COSA_FA, RUOLO_LABEL, destinatariDi, type Contenuto, type Profilo } from "@/lib/types";
+import GestioneRegolamento, { type Regolamento } from "./GestioneRegolamento";
 import DettaglioUtente from "./DettaglioUtente";
 import NuovoUtente from "./NuovoUtente";
 import Segnalazioni from "./Segnalazioni";
@@ -15,7 +16,7 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [{ data: utenti }, { data: visioni }, { data: sistema }, { data: registro }, { data: segnalazioni }, { data: contenuti }, { data: letture }] = await Promise.all([
+  const [{ data: utenti }, { data: visioni }, { data: sistema }, { data: registro }, { data: segnalazioni }, { data: contenuti }, { data: letture }, { data: regolamenti }, { data: conferme }] = await Promise.all([
     supabase.from("profili").select("*").order("attivo", { ascending: false }).order("ruolo").order("nome"),
     supabase.rpc("prese_visione_utenti"),
     supabase.rpc("stato_sistema"),
@@ -23,6 +24,8 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
     supabase.from("segnalazioni").select("*, autore:profili!segnalazioni_utente_id_fkey(nome, ruolo)").order("created_at", { ascending: false }).limit(200),
     supabase.from("contenuti").select("id, destinatari").eq("pubblicato", true).eq("archiviato", false),
     supabase.from("letture").select("contenuto_id, utente_id"),
+    supabase.from("regolamenti").select("id, versione, in_vigore_dal, nota, file_path, file_nome, created_at").order("created_at", { ascending: false }),
+    supabase.from("conferme_regolamento").select("regolamento_id, utente_id, confermato_at"),
   ]);
 
   // ultimo accesso (solo con doppia verifica attiva: il server lo legge con la chiave riservata)
@@ -35,7 +38,12 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
   const lista = (utenti ?? []) as Profilo[];
   const visione = new Map(((visioni ?? []) as { utente_id: string; ultima: string; versione: string }[]).map((v) => [v.utente_id, v]));
   const sel = lista.find((u) => u.id === sp.u) ?? null;
-  const s = sistema as { db_bytes: number; clienti: number; non_attivi: number; utenti: number; aggiornato_at: string } | null;
+  const s = sistema as { db_bytes: number; clienti: number; trattative: number; in_scadenza: number; scadute: number; non_attivi: number; utenti: number; aggiornato_at: string } | null;
+  const versioni = (regolamenti ?? []) as Regolamento[];
+  const attuale = versioni[0] ?? null;
+  const confermaDi = new Map(((conferme ?? []) as { regolamento_id: string; utente_id: string; confermato_at: string }[])
+    .filter((c) => c.regolamento_id === attuale?.id).map((c) => [c.utente_id, c.confermato_at]));
+  const campoAttivi = lista.filter((u) => u.attivo && RUOLI_CAMPO.includes(u.ruolo));
   const percento = s ? Math.round((s.db_bytes / LIMITE_GRATUITO) * 100) : 0;
   type Reg = { azione: string; created_at: string; utente: { nome: string } | null };
   const pubblicati = (contenuti ?? []) as Pick<Contenuto, "id" | "destinatari">[];
@@ -60,16 +68,18 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
           <div className="text-xl font-semibold">{s ? `${(s.db_bytes / 1024 / 1024).toFixed(0)} MB` : "—"}</div>
           <div className="h-2 rounded-full bg-surface-muted mt-2 overflow-hidden"><div className={`h-full ${percento >= 70 ? "bg-danger" : "bg-accent"}`} style={{ width: `${Math.min(100, percento)}%` }} /></div>
         </div>
-        <div className="card p-4"><div className="k">Clienti direzionali</div><div className="text-xl font-semibold">{numero(s?.clienti)}</div></div>
-        <div className="card p-4"><div className="k">Non più clienti</div><div className="text-xl font-semibold">{numero(s?.non_attivi)}</div></div>
+        <div className="card p-4"><div className="k">Riservate (di cui in trattativa)</div><div className="text-xl font-semibold">{numero(s?.clienti)} <span className="text-base font-normal text-text-secondary">({numero(s?.trattative)})</span></div></div>
+        <div className="card p-4"><div className="k">In scadenza 30 gg · scadute</div><div className="text-xl font-semibold"><Link href="/clienti?stato=scadenza">{numero(s?.in_scadenza)}</Link> · <Link href="/clienti?stato=scadute">{numero(s?.scadute)}</Link></div></div>
         <div className="card p-4"><div className="k">Elenco aggiornato il</div><div className="text-xl font-semibold">{data(s?.aggiornato_at)}</div></div>
       </section>
+
+      <GestioneRegolamento versioni={versioni} persone={campoAttivi.map((u) => ({ id: u.id, nome: u.nome || u.email, confermato_at: confermaDi.get(u.id) ?? null }))} />
 
       <div className="grid gap-5 xl:grid-cols-5">
         <section className="card xl:col-span-3 overflow-x-auto self-start">
           <div className="p-4 pb-1"><h2 className="font-semibold">Utenti</h2></div>
           <table className="tabella">
-            <thead><tr><th>Nome</th><th>Ruolo</th><th>Cosa può fare</th><th>Presa visione dell&apos;elenco</th><th>Formazione letta</th><th>Ultimo accesso</th><th>Stato</th></tr></thead>
+            <thead><tr><th>Nome</th><th>Ruolo</th><th>Addendum</th><th>Regolamento</th><th>Presa visione dell&apos;elenco</th><th>Formazione letta</th><th>Ultimo accesso</th><th>Stato</th></tr></thead>
             <tbody>
               {lista.map((u) => {
                 const consulta = u.ruolo === "agente" || u.ruolo === "incaricato";
@@ -78,8 +88,9 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
                 return (
                   <tr key={u.id} className={sel?.id === u.id ? "bg-accent-bg" : ""}>
                     <td><Link href={`/controllo?u=${u.id}`}>{u.nome || u.email}</Link><div className="text-xs text-text-secondary">{u.email}</div></td>
-                    <td>{RUOLO_LABEL[u.ruolo]}</td>
-                    <td className="text-sm">{RUOLO_COSA_FA[u.ruolo]}</td>
+                    <td>{RUOLO_LABEL[u.ruolo]}<div className="text-xs text-text-secondary">{RUOLO_COSA_FA[u.ruolo]}</div></td>
+                    <td className="text-sm whitespace-nowrap">{!consulta ? <span className="text-text-secondary">—</span> : u.addendum_firmato_il ? giorno(u.addendum_firmato_il) : <span className="tag tag-warn">manca</span>}</td>
+                    <td className="text-sm whitespace-nowrap">{!consulta || !attuale ? <span className="text-text-secondary">—</span> : confermaDi.get(u.id) ? data(confermaDi.get(u.id)) : <span className="tag tag-warn">da confermare</span>}</td>
                     <td className="text-sm whitespace-nowrap">
                       {!consulta ? <span className="text-text-secondary">—</span>
                         : !v ? <span className="tag tag-warn">mai</span>
@@ -93,7 +104,7 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
               })}
             </tbody>
           </table>
-          <p className="text-xs text-text-secondary p-4 pt-2">&quot;Da aggiornare&quot;: l&apos;elenco è cambiato dopo l&apos;ultima presa visione. Disattivare un utente blocca subito l&apos;accesso.</p>
+          <p className="text-xs text-text-secondary p-4 pt-2">&quot;Da aggiornare&quot;: l&apos;elenco è cambiato dopo l&apos;ultima presa visione. Agenti e incaricati senza data dell&apos;addendum non si possono attivare. Disattivare un utente blocca subito l&apos;accesso.</p>
         </section>
 
         <div className="xl:col-span-2 flex flex-col gap-5">
