@@ -2,7 +2,7 @@ import Link from "next/link";
 import { richiediProfilo, livelloMfa } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { data, giorno, giornoOra, numero } from "@/lib/format";
+import { data, dataOra, giorno, giornoOra, numero } from "@/lib/format";
 import { RUOLI_CAMPO, RUOLO_COSA_FA, RUOLO_LABEL, destinatariDi, type Contenuto, type Profilo } from "@/lib/types";
 import GestioneRegolamento, { type Regolamento } from "./GestioneRegolamento";
 import DettaglioUtente from "./DettaglioUtente";
@@ -26,6 +26,11 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
     supabase.from("letture").select("contenuto_id, utente_id"),
     supabase.from("regolamenti").select("id, versione, in_vigore_dal, nota, file_path, file_nome, created_at").order("created_at", { ascending: false }),
     supabase.from("conferme_regolamento").select("regolamento_id, utente_id, confermato_at"),
+  ]);
+  const [slValutare, slAvvisi, { data: slStato }] = await Promise.all([
+    supabase.from("sl_risposte").select("id", { count: "exact", head: true }).eq("stato", "da_valutare").then((r) => r.count ?? 0),
+    supabase.from("avvisi").select("id", { count: "exact", head: true }).eq("letto", false).then((r) => r.count ?? 0),
+    supabase.from("sl_stato").select("ultimo_evento, ultimo_sync, esito_sync").eq("id", 1).maybeSingle(),
   ]);
 
   // ultimo accesso (solo con doppia verifica attiva: il server lo legge con la chiave riservata)
@@ -59,6 +64,17 @@ export default async function ControlloPage({ searchParams }: PageProps<"/contro
         <h1 className="text-2xl font-semibold">Centro di controllo</h1>
         <p className="text-sm text-text-secondary">Visibile solo all&apos;amministratore.</p>
       </div>
+
+      <section className={`card p-4 flex flex-wrap items-center justify-between gap-3 ${slValutare + slAvvisi ? "border-l-4 !border-l-[#d9a400]" : ""}`}>
+        <div>
+          <div className="k">Smartlead</div>
+          <div className="text-lg font-semibold">{numero(slValutare)} rispost{slValutare === 1 ? "a" : "e"} da valutare · {numero(slAvvisi)} avvis{slAvvisi === 1 ? "o" : "i"}</div>
+          <div className="text-xs text-text-secondary">
+            Ultimo evento: {slStato?.ultimo_evento ? dataOra(slStato.ultimo_evento) : "nessuno"} · esclusioni: {slStato?.ultimo_sync ? `${dataOra(slStato.ultimo_sync)} (${slStato.esito_sync})` : "mai sincronizzate"}
+          </div>
+        </div>
+        <Link href="/contattate" className="btn btn-sm">Apri le contattate</Link>
+      </section>
 
       <Segnalazioni righe={(segnalazioni ?? []) as unknown as Parameters<typeof Segnalazioni>[0]["righe"]} />
 

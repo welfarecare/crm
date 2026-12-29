@@ -33,6 +33,7 @@ const CAMPI: { k: keyof Cliente; label: string; tipo?: string; largo?: boolean }
   { k: "telefono", label: "Telefono" },
   { k: "email", label: "Mail", tipo: "email" },
   { k: "sito", label: "Sito" },
+  { k: "dominio", label: "Dominio web (per escluderla dalle mail)" },
 ];
 
 export const TIPI_ALLEGATO = ".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx,.eml,.msg,.txt";
@@ -177,6 +178,7 @@ export default function SchedaCliente({ cliente: c, referenti, modifiche, attivi
           <Voce k="Indirizzo" v={indirizzo} />
           <Voce k="Telefono · Mail" v={[c.telefono, c.email].filter(Boolean).join(" · ")} />
           {c.sito && <Voce k="Sito" v={c.sito} />}
+          {gestisce && <Voce k="Dominio web (esclusioni mail)" v={c.dominio ?? "— manca: senza dominio Smartlead può non escluderla"} />}
           <Referenti clienteId={c.id} referenti={referenti} gestisce={gestisce} />
           {c.note && <Voce k="Note interne" v={c.note} pre />}
           {msg && <div className={`avviso ${msg.ok ? "avviso-ok" : "avviso-err"} text-sm`}>{msg.t}</div>}

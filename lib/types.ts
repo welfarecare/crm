@@ -43,6 +43,7 @@ export type Cliente = {
   telefono: string | null;
   email: string | null;
   sito: string | null;
+  dominio?: string | null;
   note: string | null;
   diretto_dal: string;
   attivo: boolean;
@@ -82,6 +83,7 @@ export const CAMPO_LABEL: Record<string, string> = {
   telefono: "telefono",
   email: "mail",
   sito: "sito",
+  dominio: "dominio web",
   note: "note",
   diretto_dal: "cliente dal",
   attivo: "stato",

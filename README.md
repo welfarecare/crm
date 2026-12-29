@@ -54,3 +54,18 @@ Eseguire **una volta** `supabase/15_fase1_mandato.sql` nel SQL Editor (dopo 11�
 - **Regolamento aziendale**: PDF a versioni pubblicato dal Centro di controllo; agenti e incaricati devono confermarlo prima di usare il CRM.
 - **Addendum**: agenti e incaricati non si possono creare né attivare senza la data di firma dell'addendum. Lo script disattiva quelli già attivi senza data.
 - **Allegati**: bucket privato `allegati` (10 MB per file), link temporanei di 2 minuti.
+
+## Collegamento Smartlead (dicembre 2026)
+
+1. Supabase → SQL Editor: esegui `supabase/16_smartlead.sql` (si può rieseguire).
+2. Vercel → Settings → Environment Variables (solo Production), poi Redeploy:
+   - `SMARTLEAD_WEBHOOK_SECRET`: chiave lunga casuale (almeno 24 caratteri) che sta nell'indirizzo del webhook
+   - `SMARTLEAD_API_KEY`: chiave API di Smartlead (Settings → API key)
+   - `CRON_SECRET`: chiave lunga casuale; Vercel la usa da solo per il lavoro del mattino
+   - `RESEND_API_KEY`: chiave di Resend per la mail del mattino
+   - `RIEPILOGO_EMAIL`: indirizzo che riceve la mail del mattino
+3. Smartlead → webhook a livello di account: `https://crm.welfarecare.org/api/smartlead?k=<SMARTLEAD_WEBHOOK_SECRET>` con gli eventi
+   EMAIL_SENT, EMAIL_REPLY, LEAD_CATEGORY_UPDATED, LEAD_UNSUBSCRIBED, EMAIL_BOUNCE.
+4. Ogni mattina (`vercel.json`, 06:00 UTC) `/api/cron/giornaliero` manda a Smartlead le esclusioni nuove e invia il riepilogo solo se ci sono risposte o avvisi.
+
+Mai scrivere i valori delle chiavi nel codice, nei documenti o in chat.

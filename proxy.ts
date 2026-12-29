@@ -2,6 +2,10 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function proxy(request: NextRequest) {
+  // chiamate da Smartlead e dal pianificatore di Vercel: protette da una chiave propria, senza sessione
+  const percorso = request.nextUrl.pathname;
+  if (percorso.startsWith("/api/smartlead") || percorso.startsWith("/api/cron/")) return NextResponse.next();
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

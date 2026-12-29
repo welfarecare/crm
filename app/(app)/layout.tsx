@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   }
 
   // numeretti nel menu: contenuti non letti (campo), segnalazioni nuove (amministratore)
-  const [daLeggere, nuove] = await Promise.all([
+  const [daLeggere, nuove, smartlead] = await Promise.all([
     campo
       ? Promise.all([
           supabase.from("contenuti").select("id"),
@@ -28,10 +28,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     p.ruolo === "admin"
       ? supabase.from("segnalazioni").select("id", { count: "exact", head: true }).eq("stato", "nuova").then((r) => r.count ?? 0)
       : Promise.resolve(0),
+    p.ruolo === "admin"
+      ? Promise.all([
+          supabase.from("sl_risposte").select("id", { count: "exact", head: true }).eq("stato", "da_valutare"),
+          supabase.from("avvisi").select("id", { count: "exact", head: true }).eq("letto", false),
+        ]).then(([r, a]) => (r.count ?? 0) + (a.count ?? 0))
+      : Promise.resolve(0),
   ]);
 
   const voci: { href: string; label: string; badge?: number }[] = [{ href: "/clienti", label: "Clienti direzionali" }];
   if (RUOLI_GESTIONE.includes(p.ruolo)) voci.push({ href: "/nuovo", label: "Nuovo direzionale / Import" });
+  if (p.ruolo === "admin") voci.push({ href: "/contattate", label: "Contattate (Smartlead)", badge: smartlead });
   voci.push({ href: "/formazione", label: "Formazione", badge: daLeggere });
   if (campo) voci.push({ href: "/segnalazioni", label: "Richieste e segnalazioni" });
   voci.push({ href: "/regolamento", label: "Regolamento" });
