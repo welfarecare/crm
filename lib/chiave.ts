@@ -8,3 +8,11 @@ export function chiaveValida(ricevuta: string | null | undefined, attesa: string
   const b = createHash("sha256").update(attesa).digest();
   return timingSafeEqual(a, b);
 }
+
+/** stato della chiave attesa, senza mai rivelarne il valore */
+export function statoChiave(attesa: string | undefined) {
+  if (!attesa) return "mancante";
+  if (attesa.trim() !== attesa) return "con spazi all'inizio o alla fine";
+  if (attesa.length < 24) return "troppo corta (servono almeno 24 caratteri)";
+  return "ok";
+}

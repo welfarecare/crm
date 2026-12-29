@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { chiaveValida } from "@/lib/chiave";
+import { chiaveValida, statoChiave } from "@/lib/chiave";
 
 export const dynamic = "force-dynamic";
 const MAX = 256 * 1024;
@@ -9,6 +9,8 @@ const MAX = 256 * 1024;
 // Indirizzo da configurare in Smartlead: https://crm.welfarecare.org/api/smartlead?k=<SMARTLEAD_WEBHOOK_SECRET>
 export async function POST(req: NextRequest) {
   if (!chiaveValida(req.nextUrl.searchParams.get("k"), process.env.SMARTLEAD_WEBHOOK_SECRET)) {
+    const k = req.nextUrl.searchParams.get("k");
+    console.warn("smartlead 401", { chiaveRicevuta: k ? `${k.length} caratteri` : "assente", impostazione: statoChiave(process.env.SMARTLEAD_WEBHOOK_SECRET) });
     return NextResponse.json({ ok: false }, { status: 401 });
   }
   const testo = await req.text();
@@ -30,6 +32,13 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ ok: true, esiti });
 }
 
-export async function GET() {
-  return NextResponse.json({ ok: false }, { status: 405 });
+// Controllo dal browser: /api/smartlead?k=<chiave> dice se la chiave è quella giusta (non salva niente)
+export async function GET(req: NextRequest) {
+  const impostazione = statoChiave(process.env.SMARTLEAD_WEBHOOK_SECRET);
+  const k = req.nextUrl.searchParams.get("k");
+  const giusta = chiaveValida(k, process.env.SMARTLEAD_WEBHOOK_SECRET);
+  return NextResponse.json({
+    impostazione_in_vercel: impostazione,
+    chiave_nell_indirizzo: !k ? "assente" : giusta ? "giusta" : "diversa da quella in Vercel",
+  }, { headers: { "cache-control": "no-store" } });
 }
